@@ -5,3 +5,6 @@
 /tmp/
 /.bundle/
 Gemfile.lock
+
+# Threat-model producer-side scratch (backtest routing table)
+/.threat-model/
