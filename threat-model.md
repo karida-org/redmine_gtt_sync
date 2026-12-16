@@ -48,7 +48,7 @@
   **assumption** or **inferred** claim remains in this revision.
 - **Glossary**: a short plain-language key is inlined at the end of this
   document (see "Glossary" after §1.19).
-- **Confidence**: 178 documented / 69 maintainer / 0 inferred / 0 assumption. Counting rule: one tag per parenthesized provenance marker in the body (§1.2 onward, header excluded), table cells and bullets alike; the plugin validator counts the same way.
+- **Confidence**: 178 documented / 70 maintainer / 0 inferred / 0 assumption. Counting rule: one tag per parenthesized provenance marker in the body (§1.2 onward, header excluded), table cells and bullets alike; the plugin validator counts the same way.
 - **Backtest note**: routed a 27-item corpus (10 items with a real historical outcome, taken from this repository's security-relevant fix commits, 17 synthesized, 2 of them added when wave 1 was applied) in 14 clusters across all 7 in-scope component families, and re-ran it after each batch of answers. Dispositions: 10 `VALID`, 0 `VALID-HARDENING`, 1 `OUT-OF-MODEL: trusted-input`, 1 `OUT-OF-MODEL: adversary-not-in-scope`, 1 `OUT-OF-MODEL: unsupported-component`, 2 `OUT-OF-MODEL: non-default-build`, 1 `OUT-OF-MODEL: dependency-contract`, 7 `BY-DESIGN: property-disclaimed`, 4 `KNOWN-NON-FINDING`, 0 `MODEL-GAP`. Fail-safe figure: 0 of the 10 historically-fixed items routed to a closing disposition (all 10 `VALID`). All 17 synthesized items close under the `strict` policy; 8 of them did not close in the draft (7 escalated, 1 `MODEL-GAP`) and close now on maintainer claims, including the scanner report about the SQL fragment in the change feed, which was a `MODEL-GAP` and is now the known non-finding `change-feed-sql-fragment`. The routing table stays producer-side in an ignored file, as the plugin's leave-out rule requires; only these aggregate figures are published.
 - **Sibling models**: the QTask client for QGIS keeps its own threat model in
   its own repository, drafted at the same time as this one. This model covers
@@ -194,9 +194,16 @@ Roles, as the integrator split requires:
 
 ## 1.4 Trust boundaries and data flow
 
-Two kinds of request reach the plugin: unauthenticated requests (only the
-capabilities probe answers them with data) and requests Redmine authenticated
-with an API key or an OAuth token. A third, indirect source is every Redmine
+Two kinds of request reach the plugin: unauthenticated requests and requests
+Redmine authenticated with an API key, an OAuth token or HTTP Basic
+credentials. An unauthenticated request runs as Redmine's anonymous user. It
+gets data from the capabilities probe always, and from the project-scoped and
+cross-project read routes only when the instance does not require users to
+sign in and an administrator granted `use_gtt_sync` (and, for issue data,
+`view_issues`) to the Anonymous role on a public project with the module
+enabled: a supported configuration (§1.6) in which the same gate and
+visibility rules apply to the anonymous user. Publishing a location and the
+Connect page always require a signed-in user *(maintainer, 2026-12)*. A third, indirect source is every Redmine
 user who writes issue content that the plugin later serializes. Data leaves as
 JSON responses to clients and, on two endpoints, as rows the plugin writes.
 
@@ -275,12 +282,17 @@ Reachability precondition per component:
 
 - `capabilities-probe`: reachable from any HTTP request, without credentials,
   even when the instance requires users to sign in (`app/controllers/gtt_sync_controller.rb:12`).
-- `integration-gate`: reachable from any authenticated request to a contract
-  endpoint.
-- `read-contract`: reachable from an authenticated request that passed the
-  gate for at least one project, or from issue content a state author wrote.
-- `time-entries`: reachable from an authenticated request that passed the
-  gate; the create path also needs `log_time` on the issue.
+- `integration-gate`: reachable from any request to a contract endpoint,
+  authenticated or anonymous.
+- `read-contract`: reachable from a request that passed the gate for at least
+  one project: an authenticated one, or an anonymous one when the instance
+  does not require sign-in and the Anonymous role holds the integration
+  permissions on a public project; also from issue content a state author
+  wrote.
+- `time-entries`: reachable from a request that passed the gate, including an
+  anonymous one under the same conditions as `read-contract`; the list shows
+  only the caller's own entries, and the create path also needs `log_time` on
+  the issue.
 - `user-locations`: publishing is reachable from any signed-in user with
   `use_gtt_sync` in any role, Non member included; reading needs both
   `use_gtt_sync` and `view_user_locations` on the project.
@@ -549,7 +561,7 @@ plugin installed and the REST web service on *(documented, README.md, Setup)*.
 | On-path network observer | **yes** | read and modify traffic when the instance is served over `http` | cannot break TLS when the operator serves `https` | steal tokens and keys; read issue data | *(maintainer, 2026-12)* |
 | Holder of `view_user_locations` | no | reads members' latest points by design | (trusted for positions by the operator's grant) | n/a | *(documented, README.md, Setup)* |
 | Redmine administrator, operator and host | no | control settings, roles, OAuth applications, the database and the code; core lets an administrator act as another user through the API | (has already won) | n/a | *(maintainer, 2026-12)* |
-| An OAuth client the user authorized | no | holds the user's token by the user's choice | (trusted by the user) | n/a | *(maintainer, 2026-12)* |
+| An OAuth client the user authorized, acting within the user's permissions and the token's scopes | no | holds the user's token by the user's choice | (trusted by the user for what the user and the token allow) | n/a; a client that exceeds the user's permissions or the token's scopes is the narrow-scoped-token row above and stays in scope | *(maintainer, 2026-12)* |
 
 The co-tenant in this model is the user of another project on the same
 instance: a report showing that a request authenticated for project A reads,
@@ -612,18 +624,18 @@ report on its own (§1.17 silence floor).
 | --- | --- | --- | --- | --- | --- |
 | `write-authorization` | Any authorization of issue, note, attachment, geometry or boundary writes. Redmine core decides; the plugin only advertises what it would decide. | `read-contract`; stated: the server still enforces everything on write | security-critical | **yes**: `editable: true` and `writable` look like a grant and are advice | *(documented, README.md, Endpoints)* |
 | `write-conflict-detection` | Detection of conflicting writes. The plugin advertises `lock_version`; Redmine core rejects a stale write. | `read-contract`; stated | correctness-only | **yes**: the `lock_version` in a bundle is a snapshot, not a lock | *(documented, `lib/redmine_gtt_sync/capabilities.rb` `geometry_only_patch` comment)* |
-| `output-sanitization` | Escaping, sanitizing or normalizing any text field: subjects, descriptions, notes, names, custom values, file names, changeset comments. | `read-contract`, `time-entries`, `user-locations`; absence-based | security-critical | no | *(maintainer, 2026-12)* |
+| `output-sanitization` | Escaping, sanitizing or normalizing any text field: subjects, descriptions, notes, names, custom values, file names, changeset comments. | `read-contract`, `time-entries`, `user-locations`; stated by the maintainer (Q7) | security-critical | no | *(maintainer, 2026-12)* |
 | `response-size-bound` | A cap or paging on the project and query bundles and on `known_ids`, and any bound on the size of one issue document, which grows with its journals, attachments and custom values. | `read-contract`; stated for bundles: a paged bundle is planned and gated on evidence; absence-based for document size | security-critical | no | *(documented, README.md, Endpoints)* |
-| `rate-limiting` | Rate limits or quotas per user, token, route or address, including on the public probe and on location publishing. | all families; absence-based | security-critical | no | *(maintainer, 2026-12)* |
+| `rate-limiting` | Rate limits or quotas per user, token, route or address, including on the public probe and on location publishing. | all families; stated by the maintainer (Q8) | security-critical | no | *(maintainer, 2026-12)* |
 | `deletion-events` | Deletion events in the change feed. Clients reconcile with `known_ids`. | `read-contract`; stated | correctness-only | no | *(documented, README.md, Endpoints)* |
-| `snapshot-consistency` | A consistent snapshot across one bundle, or between the bundle and later feed pages. | `read-contract`; absence-based | correctness-only | no | *(maintainer, 2026-12)* |
-| `location-confidentiality-from-dispatchers` | Hiding a member's latest point from holders of `view_user_locations`. The list includes a point set as a home location in the profile, with `last_heard: null`. | `user-locations`; stated for published points, absence-based for profile points | security-critical | **yes**: `last_heard: null` does not mean the person never shared a location | *(maintainer, 2026-12)* |
-| `location-authenticity` | Any proof that a published point is where the person is. The server stores what the client sends. | `user-locations`; absence-based | security-critical | **yes**: `last_heard` looks like a device fix time and is the server's receive time | *(maintainer, 2026-12)* |
+| `snapshot-consistency` | A consistent snapshot across one bundle, or between the bundle and later feed pages. | `read-contract`; stated by the maintainer (Q12) | correctness-only | no | *(maintainer, 2026-12)* |
+| `location-confidentiality-from-dispatchers` | Hiding a member's latest point from holders of `view_user_locations`. The list includes a point set as a home location in the profile, with `last_heard: null`. | `user-locations`; stated for published and profile points; profile points stated by the maintainer (Q10) | security-critical | **yes**: `last_heard: null` does not mean the person never shared a location | *(maintainer, 2026-12)* |
+| `location-authenticity` | Any proof that a published point is where the person is. The server stores what the client sends. | `user-locations`; stated by the maintainer (Q10) | security-critical | **yes**: `last_heard` looks like a device fix time and is the server's receive time | *(maintainer, 2026-12)* |
 | `api-key-scope-narrowing` | Scope narrowing for API keys, HTTP Basic and session requests. These carry the user's full role permissions on every endpoint. | `integration-gate`; stated: OAuth is recommended because tokens carry least-privilege scopes | security-critical | no | *(documented, README.md, Setup)* |
 | `public-client-authentication` | Authentication of the client application. The managed applications are public PKCE clients with no secret; anyone can start a sign-in with the advertised client id. | `oauth-setup`, `capabilities-probe`; stated | security-critical | **yes**: the client id looks like a credential and is not one | *(documented, `lib/redmine_gtt_sync/oauth.rb` `advertisement` comment)* |
 | `capabilities-confidentiality` | Confidentiality of the probe: versions, feature flags, text formatting, OAuth endpoints, public client ids, redirect URIs and scopes. | `capabilities-probe`; stated: a public feature-detection probe | correctness-only | no | *(documented, README.md, Endpoints; `lib/redmine_gtt_sync/capabilities.rb` `report` comment)* |
-| `transport-security` | Confidentiality or integrity of requests and responses. TLS is the operator's. | all families; absence-based | security-critical | no | *(maintainer, 2026-12)* |
-| `timing-side-channels` | Equal response time for hidden and missing records. | `read-contract`; absence-based | correctness-only | no | *(maintainer, 2026-12)* |
+| `transport-security` | Confidentiality or integrity of requests and responses. TLS is the operator's. | all families; stated by the maintainer (Q14) | security-critical | no | *(maintainer, 2026-12)* |
+| `timing-side-channels` | Equal response time for hidden and missing records. | `read-contract`; stated by the maintainer (Q4) | correctness-only | no | *(maintainer, 2026-12)* |
 | `per-project-gate-on-global-routes` | A per-project integration gate on publishing a location and on the Connect page. At the bound commit both check `use_gtt_sync` across all of the user's roles, so a grant to the built-in Non member role opens them to every signed-in user, and no check confirms that any project enables the module. This is not intended; scoping the check per project is a planned fix (issue #105), and this entry is removed when it lands. | `user-locations`, `oauth-setup`; stated, for the bound commit only | security-critical | **yes**: the module looks like it gates every route | *(maintainer, 2026-12)* |
 | `format-suffix-session-auth` | Rejection of other formats on the contract routes. At the bound commit a route requested with a format suffix other than `json` or `xml` (such as `.html`) is authenticated by the browser session, with no token scopes; Redmine's permission checks and its CSRF check on writes still apply. This is not a supported calling path; restricting the routes to JSON is a planned fix (issue #104), and this entry is removed when it lands. | `integration-gate`; stated, for the bound commit only | security-critical | **yes**: the routes default to JSON and look API-only | *(maintainer, 2026-12)* |
 | `reconcile-preserves-custom-settings` | Keeping an administrator's custom redirect URIs or narrowed scopes on a managed application across a click on the set-up button. | `oauth-setup`; stated | correctness-only | no | *(documented, README.md, Setup)* |
@@ -792,7 +804,10 @@ must be licensed by a **documented** or **maintainer** claim.
 - **Silence floor (both policies).** A §1.12 disclaimer whose Conditions cell
   says "absence-based" never closes a security-critical report, a
   `KNOWN-NON-FINDING` or a `dependency-contract` route, even when its tag is
-  **documented**.
+  **documented**. A disclaimer the maintainer confirmed in answer to a
+  question is a stated exclusion, not an absence-based one, and its Conditions
+  cell says so. In this revision only the document-size part of
+  `response-size-bound` stays absence-based.
 - `VALID` and `MODEL-GAP` are fail-safe and are not closes.
 
 Record each outcome as `closed`, `provisional` or `escalated`. An escalated

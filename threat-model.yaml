@@ -1,12 +1,12 @@
 # threat-model.yaml: derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: redmine_gtt_sync
-prose_version: threat-model.md@sha256:3e121cd2fe6547710efcba7f06e761718222e08024f39be70d3d267e6c28f104
+prose_version: threat-model.md@sha256:36a42272161ccf09c0e21e16fc50f90e8a895172d96509eac34571f5b60f75ee
 model_status: accepted
 triage_policy: strict
 confidence:
   documented: 178
-  maintainer: 69
+  maintainer: 70
   inferred: 0
   assumption: 0
 generation:
@@ -30,19 +30,19 @@ components:
     source: README.md, Endpoints
 - name: integration-gate
   scope: in
-  reachability_precondition: reachable from any authenticated request to a contract endpoint
+  reachability_precondition: reachable from any request to a contract endpoint, authenticated or anonymous
   provenance:
     kind: documented
     source: README.md, How it works
 - name: read-contract
   scope: in
-  reachability_precondition: reachable from an authenticated request that passed the gate for at least one project, or from issue content a state author wrote
+  reachability_precondition: 'reachable from a request that passed the gate for at least one project: an authenticated one, or an anonymous one when the instance does not require sign-in and the Anonymous role holds the integration permissions on a public project; also from issue content a state author wrote'
   provenance:
     kind: documented
     source: README.md, Development
 - name: time-entries
   scope: in
-  reachability_precondition: reachable from an authenticated request that passed the gate; the create path also needs log_time on the issue
+  reachability_precondition: reachable from a request that passed the gate, including an anonymous one under the same conditions as read-contract; the list shows only the caller's own entries, and the create path also needs log_time on the issue
   provenance:
     kind: documented
     source: README.md, Endpoints
@@ -1185,7 +1185,9 @@ adversaries:
   capabilities:
   - holds-the-user-s-token-by-the
   excluded_capabilities: []
-  goals: []
+  goals:
+  - n-a
+  - a-client-that-exceeds-the-user-s
   provenance:
     kind: maintainer
     date: 2026-12
@@ -1688,7 +1690,7 @@ properties_disclaimed:
   - read-contract
   - time-entries
   - user-locations
-  conditions: 'Escaping, sanitizing or normalizing any text field: subjects, descriptions, notes, names, custom values, file names, changeset comments. read-contract, time-entries, user-locations; absence-based'
+  conditions: 'Escaping, sanitizing or normalizing any text field: subjects, descriptions, notes, names, custom values, file names, changeset comments. read-contract, time-entries, user-locations; stated by the maintainer (Q7)'
   tier: security-critical
   false_friend: false
   provenance:
@@ -1712,7 +1714,7 @@ properties_disclaimed:
   - user-locations
   - oauth-setup
   - asset-mirror
-  conditions: Rate limits or quotas per user, token, route or address, including on the public probe and on location publishing. all families; absence-based
+  conditions: Rate limits or quotas per user, token, route or address, including on the public probe and on location publishing. all families; stated by the maintainer (Q8)
   tier: security-critical
   false_friend: false
   provenance:
@@ -1730,7 +1732,7 @@ properties_disclaimed:
 - id: snapshot-consistency
   components:
   - read-contract
-  conditions: A consistent snapshot across one bundle, or between the bundle and later feed pages. read-contract; absence-based
+  conditions: A consistent snapshot across one bundle, or between the bundle and later feed pages. read-contract; stated by the maintainer (Q12)
   tier: correctness-only
   false_friend: false
   provenance:
@@ -1739,7 +1741,7 @@ properties_disclaimed:
 - id: location-confidentiality-from-dispatchers
   components:
   - user-locations
-  conditions: 'Hiding a member''s latest point from holders of view_user_locations. The list includes a point set as a home location in the profile, with last_heard: null. user-locations; stated for published points, absence-based for profile points'
+  conditions: 'Hiding a member''s latest point from holders of view_user_locations. The list includes a point set as a home location in the profile, with last_heard: null. user-locations; stated for published and profile points; profile points stated by the maintainer (Q10)'
   tier: security-critical
   false_friend: true
   provenance:
@@ -1748,7 +1750,7 @@ properties_disclaimed:
 - id: location-authenticity
   components:
   - user-locations
-  conditions: Any proof that a published point is where the person is. The server stores what the client sends. user-locations; absence-based
+  conditions: Any proof that a published point is where the person is. The server stores what the client sends. user-locations; stated by the maintainer (Q10)
   tier: security-critical
   false_friend: true
   provenance:
@@ -1791,7 +1793,7 @@ properties_disclaimed:
   - user-locations
   - oauth-setup
   - asset-mirror
-  conditions: Confidentiality or integrity of requests and responses. TLS is the operator's. all families; absence-based
+  conditions: Confidentiality or integrity of requests and responses. TLS is the operator's. all families; stated by the maintainer (Q14)
   tier: security-critical
   false_friend: false
   provenance:
@@ -1800,7 +1802,7 @@ properties_disclaimed:
 - id: timing-side-channels
   components:
   - read-contract
-  conditions: Equal response time for hidden and missing records. read-contract; absence-based
+  conditions: Equal response time for hidden and missing records. read-contract; stated by the maintainer (Q4)
   tier: correctness-only
   false_friend: false
   provenance:
@@ -1905,6 +1907,14 @@ downstream_responsibilities:
   provenance:
     kind: documented
     source: README.md, Installation
+- id: keep-dependencies-current
+  component: read-contract
+  statement: Keep Redmine, redmine_gtt and RGeo up to date
+  enforces:
+  - keep-dependencies-current
+  provenance:
+    kind: maintainer
+    date: 2026-12
 - id: escape-every-text-field
   component: read-contract
   statement: Escape every text field

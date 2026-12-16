@@ -6,7 +6,7 @@
   "scope_subpath": null,
   "description": "The plugin runs inside one Redmine process, next to `redmine_gtt`, on Redmine 6.1 or higher (RedMica-based builds included) with PostgreSQL and PostGIS. It is the server-side contract that external clients use to read and write GTT geometry; it builds on `redmine_gtt` and never duplicates its geometry storage or base geo API. Every endpoint runs as the authenticated user, through Redmine's own visibility scopes and safe attributes; the plugin is a query optimizer and response shaper, never a privileged path.",
   "confidence": {
-    "documented": 247,
+    "documented": 248,
     "inferred": 0
   },
   "components": [
@@ -135,21 +135,21 @@
     },
     {
       "component": "integration-gate",
-      "boundary": "`integration-gate`: reachable from any authenticated request to a contract endpoint.",
+      "boundary": "`integration-gate`: reachable from any request to a contract endpoint, authenticated or anonymous.",
       "provenance": "documented",
-      "reachability_precondition": "reachable from any authenticated request to a contract endpoint"
+      "reachability_precondition": "reachable from any request to a contract endpoint, authenticated or anonymous"
     },
     {
       "component": "read-contract",
-      "boundary": "`read-contract`: reachable from an authenticated request that passed the gate for at least one project, or from issue content a state author wrote.",
+      "boundary": "`read-contract`: reachable from a request that passed the gate for at least one project: an authenticated one, or an anonymous one when the instance does not require sign-in and the Anonymous role holds the integration permissions on a public project; also from issue content a state author wrote.",
       "provenance": "documented",
-      "reachability_precondition": "reachable from an authenticated request that passed the gate for at least one project, or from issue content a state author wrote"
+      "reachability_precondition": "reachable from a request that passed the gate for at least one project: an authenticated one, or an anonymous one when the instance does not require sign-in and the Anonymous role holds the integration permissions on a public project; also from issue content a state author wrote"
     },
     {
       "component": "time-entries",
-      "boundary": "`time-entries`: reachable from an authenticated request that passed the gate; the create path also needs `log_time` on the issue.",
+      "boundary": "`time-entries`: reachable from a request that passed the gate, including an anonymous one under the same conditions as `read-contract`; the list shows only the caller's own entries, and the create path also needs `log_time` on the issue.",
       "provenance": "documented",
-      "reachability_precondition": "reachable from an authenticated request that passed the gate; the create path also needs log_time on the issue"
+      "reachability_precondition": "reachable from a request that passed the gate, including an anonymous one under the same conditions as read-contract; the list shows only the caller's own entries, and the create path also needs log_time on the issue"
     },
     {
       "component": "user-locations",
@@ -743,7 +743,7 @@
     },
     {
       "property": "output-sanitization",
-      "reason": "Escaping, sanitizing or normalizing any text field: subjects, descriptions, notes, names, custom values, file names, changeset comments. read-contract, time-entries, user-locations; absence-based",
+      "reason": "Escaping, sanitizing or normalizing any text field: subjects, descriptions, notes, names, custom values, file names, changeset comments. read-contract, time-entries, user-locations; stated by the maintainer (Q7)",
       "false_friend": false,
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"
@@ -757,7 +757,7 @@
     },
     {
       "property": "rate-limiting",
-      "reason": "Rate limits or quotas per user, token, route or address, including on the public probe and on location publishing. all families; absence-based",
+      "reason": "Rate limits or quotas per user, token, route or address, including on the public probe and on location publishing. all families; stated by the maintainer (Q8)",
       "false_friend": false,
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"
@@ -771,21 +771,21 @@
     },
     {
       "property": "snapshot-consistency",
-      "reason": "A consistent snapshot across one bundle, or between the bundle and later feed pages. read-contract; absence-based",
+      "reason": "A consistent snapshot across one bundle, or between the bundle and later feed pages. read-contract; stated by the maintainer (Q12)",
       "false_friend": false,
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "location-confidentiality-from-dispatchers",
-      "reason": "Hiding a member's latest point from holders of view_user_locations. The list includes a point set as a home location in the profile, with last_heard: null. user-locations; stated for published points, absence-based for profile points",
+      "reason": "Hiding a member's latest point from holders of view_user_locations. The list includes a point set as a home location in the profile, with last_heard: null. user-locations; stated for published and profile points; profile points stated by the maintainer (Q10)",
       "false_friend": true,
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "location-authenticity",
-      "reason": "Any proof that a published point is where the person is. The server stores what the client sends. user-locations; absence-based",
+      "reason": "Any proof that a published point is where the person is. The server stores what the client sends. user-locations; stated by the maintainer (Q10)",
       "false_friend": true,
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"
@@ -813,14 +813,14 @@
     },
     {
       "property": "transport-security",
-      "reason": "Confidentiality or integrity of requests and responses. TLS is the operator's. all families; absence-based",
+      "reason": "Confidentiality or integrity of requests and responses. TLS is the operator's. all families; stated by the maintainer (Q14)",
       "false_friend": false,
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "timing-side-channels",
-      "reason": "Equal response time for hidden and missing records. read-contract; absence-based",
+      "reason": "Equal response time for hidden and missing records. read-contract; stated by the maintainer (Q4)",
       "false_friend": false,
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"
@@ -868,6 +868,7 @@
     "Restrict administrator accounts",
     "Treat database backups and access logs as location data",
     "Run the plugin's migration",
+    "Keep Redmine, redmine_gtt and RGeo up to date",
     "Escape every text field",
     "Treat the editing contract as advice",
     "Apply feed entries idempotently by issue id",
