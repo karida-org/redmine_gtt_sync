@@ -19,7 +19,7 @@ improvements go into issues.
   command lines and Actions, infrastructure code) do not apply.
 - Result of the first draft: 20 open questions in four waves of three to
   six, 177 documented claims, 5 inferred and 60 assumptions. After all
-  answers: 178 documented and 70 maintainer claims, none inferred and no
+  answers: 179 documented and 70 maintainer claims, none inferred and no
   assumptions, so the model is accepted. The validator passes with one
   warning (length, see below).
 
@@ -116,7 +116,7 @@ Written in the bank's style, as candidates for the next version of the bank.
   `x-oauth-scope-narrowing` and `x-existence-disclosure`.
 - Two integrators: the Redmine operator who installs the plugin, and the
   authors of API clients. §1.13 is split by role.
-- Length: the validator warns at about 12,300 words, against its 3 to 8 page
+- Length: the validator warns at about 12,400 words, against its 3 to 8 page
   range. The input table and the contract-dimension matrix account for most
   of it. This is within what the earlier Geolonia pilots saw for services
   and is left as it is.

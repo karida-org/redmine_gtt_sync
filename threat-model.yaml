@@ -1,11 +1,11 @@
 # threat-model.yaml: derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: redmine_gtt_sync
-prose_version: threat-model.md@sha256:36a42272161ccf09c0e21e16fc50f90e8a895172d96509eac34571f5b60f75ee
+prose_version: threat-model.md@sha256:ad2a80636fcfc1b72303c21d95f9a3e92fca1123196d573888e76a5b88e4336e
 model_status: accepted
 triage_policy: strict
 confidence:
-  documented: 178
+  documented: 179
   maintainer: 70
   inferred: 0
   assumption: 0
@@ -969,7 +969,7 @@ outputs:
       kind: documented
       source: lib/redmine_gtt_sync/issue_document.rb editable comment
   - id: hidden-issues-never-appear
-    statement: a hidden issue never appears, not even as an error that differs from a missing one
+    statement: a hidden issue or project is never returned by a direct lookup or included in a batch, and a lookup never answers with an error that differs from a missing one; bare reference ids (parent issue, history values, a time entry's issue id) are not covered
     property_id: no-existence-leak
     provenance:
       kind: documented
@@ -1161,12 +1161,14 @@ adversaries:
   provenance:
     kind: maintainer
     date: 2026-12
-- name: holder-of-view-user-locations
+- name: holder-of-view-user-locations-reading
   scope: out
   capabilities:
-  - reads-members-latest-points-by-design
+  - reads-that-project-s-members-latest-points
   excluded_capabilities: []
-  goals: []
+  goals:
+  - n-a
+  - reading-another-project-s-locations-or-reading
   provenance:
     kind: documented
     source: README.md, Setup
@@ -1425,7 +1427,7 @@ properties_claimed:
   - time-entries
   - user-locations
   tier: security-critical
-  conditions: every contract endpoint resolves data as the authenticated user, through Redmine's own visibility scopes and safe attributes, and passes that user explicitly to every shaping module; the plugin never reads or writes with elevated rights
+  conditions: 'every contract endpoint resolves data as the authenticated user, through Redmine''s own visibility scopes and safe attributes, and passes that user explicitly to every shaping module; the plugin never reads or writes with elevated rights. Voided by: nothing in configuration. Search: grep -rn "User.current" lib finds no use inside the shaping modules except as a default argument of TimeEntries'
   violation_symptoms:
   - x-privilege-escalation
   provenance:
@@ -1436,7 +1438,7 @@ properties_claimed:
   components:
   - integration-gate
   tier: security-critical
-  conditions: every project-scoped route requires use_gtt_sync on a project with the gtt_sync module enabled; reading locations requires use_gtt_sync and view_user_locations on the project; publishing a location and the Connect page require a signed-in user whose roles hold use_gtt_sync; at the bound commit that check is global rather than per project, which is disclaimed in §1.12 per-project-gate-on-global-routes (app/controllers/gtt_sync_controller.rb:309); the two provisioning routes require an administrator instead (provisioning-admin-only); the capabilities probe is public
+  conditions: 'every project-scoped route requires use_gtt_sync on a project with the gtt_sync module enabled; reading locations requires use_gtt_sync and view_user_locations on the project; publishing a location and the Connect page require a signed-in user whose roles hold use_gtt_sync; at the bound commit that check is global rather than per project, which is disclaimed in §1.12 per-project-gate-on-global-routes (app/controllers/gtt_sync_controller.rb:309); the two provisioning routes require an administrator instead (provisioning-admin-only); the capabilities probe is public. Voided by: nothing; granting the permission to Non member or Anonymous is a supported operator choice that opens the gate on purpose (§1.6)'
   violation_symptoms:
   - x-auth-bypass
   provenance:
@@ -1461,12 +1463,12 @@ properties_claimed:
   - read-contract
   - user-locations
   tier: security-critical
-  conditions: 'an issue or project the user may not see answers exactly like a missing one: 404 for a single id, omission from a batch, and 404 for a hidden project on every project-scoped route'
+  conditions: 'an issue or project the user may not see answers exactly like a missing one: 404 for a single id, omission from a batch, and 404 for a hidden project on every project-scoped route. Voided by: nothing; response timing is not covered (§1.12)'
   violation_symptoms:
   - info-leak
   provenance:
     kind: documented
-    source: README.md, Endpoints; app/controllers/gtt_sync_controller.rb find_visible_project comment
+    source: lib/redmine_gtt_sync/issue_document.rb resolve_reference_name comment; lib/redmine_gtt_sync/time_entries.rb entry_hash comment
 - id: subproject-gate-on-query-results
   kind: confidentiality
   components:
@@ -1507,7 +1509,7 @@ properties_claimed:
   - integration-gate
   - user-locations
   tier: security-critical
-  conditions: over OAuth, every gate decision goes through User#allowed_to?, so the token's scopes cap the user's role permissions; on the cross-project branches a token without use_gtt_sync is served an empty result or refused with 403, depending on the Redmine build, and never gets issue data, and a token with use_gtt_sync but without view_issues is refused with 403 (app/controllers/gtt_sync_controller.rb:400), and a token without use_gtt_sync cannot move the caller's pin
+  conditions: 'over OAuth, every gate decision goes through User#allowed_to?, so the token''s scopes cap the user''s role permissions; on the cross-project branches a token without use_gtt_sync is served an empty result or refused with 403, depending on the Redmine build, and never gets issue data, and a token with use_gtt_sync but without view_issues is refused with 403 (app/controllers/gtt_sync_controller.rb:400), and a token without use_gtt_sync cannot move the caller''s pin. Voided by: a token that carries the admin scope for an administrator account, because Redmine core then treats the user as an administrator and skips the scope check (§1.6)'
   violation_symptoms:
   - x-scope-bypass
   provenance:
@@ -1541,7 +1543,7 @@ properties_claimed:
   components:
   - user-locations
   tier: security-critical
-  conditions: only the latest point and its timestamp are stored; each publish overwrites them, so no movement history is kept by the plugin
+  conditions: 'only the latest point and its timestamp are stored; each publish overwrites them, so no movement history is kept by the plugin. Voided by: nothing in the plugin; database backups and Redmine''s own logs are the operator''s (§1.13)'
   violation_symptoms:
   - x-location-history-retained
   provenance:
@@ -1564,7 +1566,7 @@ properties_claimed:
   - read-contract
   - time-entries
   tier: security-critical
-  conditions: 'the issue batch accepts at most 100 raw tokens (app/controllers/gtt_sync_controller.rb:70), the change feed returns at most 200 entries per page (lib/redmine_gtt_sync/change_feed.rb:24), and the time-entry list at most 200 entries. Threshold: those three numbers per request; they count entries, not bytes, and the size of each issue document grows with its journals, attachments and custom values (§1.12 response-size-bound)'
+  conditions: 'the issue batch accepts at most 100 raw tokens (app/controllers/gtt_sync_controller.rb:70), the change feed returns at most 200 entries per page (lib/redmine_gtt_sync/change_feed.rb:24), and the time-entry list at most 200 entries. Threshold: those three numbers per request; they count entries, not bytes, and the size of each issue document grows with its journals, attachments and custom values (§1.12 response-size-bound). Voided by: nothing; the caps are constants (app/controllers/gtt_sync_controller.rb:20, app/controllers/gtt_sync_controller.rb:24, lib/redmine_gtt_sync/change_feed.rb:24) with no setting that changes them. The bundles and known_ids are not capped (§1.12)'
   violation_symptoms:
   - unbounded-allocation
   provenance:
@@ -1590,7 +1592,7 @@ properties_claimed:
   - time-entries
   - user-locations
   tier: security-critical
-  conditions: every query the plugin itself builds binds its values; request parameters reach queries only as hash conditions, find and find_by keys or bound placeholders. The two SQL string fragments, both in ChangeFeed.page (lib/redmine_gtt_sync/change_feed.rb:88, lib/redmine_gtt_sync/change_feed.rb:91), interpolate only Issue.table_name; the cursor values are bound as named placeholders and the settle horizon as a positional one. SQL that Redmine core builds (visibility scopes, Project.allowed_to, IssueQuery#statement from a saved query's filters) is a §1.9 dependency contract, not this property
+  conditions: 'every query the plugin itself builds binds its values; request parameters reach queries only as hash conditions, find and find_by keys or bound placeholders. The two SQL string fragments, both in ChangeFeed.page (lib/redmine_gtt_sync/change_feed.rb:88, lib/redmine_gtt_sync/change_feed.rb:91), interpolate only Issue.table_name; the cursor values are bound as named placeholders and the settle horizon as a positional one. SQL that Redmine core builds (visibility scopes, Project.allowed_to, IssueQuery#statement from a saved query''s filters) is a §1.9 dependency contract, not this property. Voided by: nothing. Search: grep -rn -A1 ''where($'' lib app and grep -rn ''where("'' lib app find only the change feed'
   violation_symptoms:
   - x-sql-injection
   provenance:
@@ -1601,7 +1603,7 @@ properties_claimed:
   components:
   - read-contract
   tier: correctness-only
-  conditions: 'following next_since until more is false never skips a change: the cursor is an (updated_on, id) pair compared strictly, and rows younger than ten seconds are held back (lib/redmine_gtt_sync/change_feed.rb:29). Entries may repeat'
+  conditions: 'following next_since until more is false never skips a change: the cursor is an (updated_on, id) pair compared strictly, and rows younger than ten seconds are held back (lib/redmine_gtt_sync/change_feed.rb:29). Entries may repeat. Voided by: a commit that takes longer than the settle delay, or a clock difference between application servers larger than it'
   violation_symptoms:
   - wrong-output
   provenance:
@@ -1614,7 +1616,7 @@ properties_claimed:
   - capabilities-probe
   - oauth-setup
   tier: security-critical
-  conditions: every IRI, attachment link, diff link and advertised OAuth endpoint is built from Redmine's protocol and host-name settings (lib/redmine_gtt_sync.rb:12), never from the request's Host header, so a forged header cannot redirect a client's sign-in
+  conditions: 'every IRI, attachment link, diff link and advertised OAuth endpoint is built from Redmine''s protocol and host-name settings (lib/redmine_gtt_sync.rb:12), never from the request''s Host header, so a forged header cannot redirect a client''s sign-in. Voided by: nothing in the plugin; a wrong host-name setting is the operator''s (§1.13)'
   violation_symptoms:
   - x-host-header-injection
   provenance:
@@ -1741,7 +1743,7 @@ properties_disclaimed:
 - id: location-confidentiality-from-dispatchers
   components:
   - user-locations
-  conditions: 'Hiding a member''s latest point from holders of view_user_locations. The list includes a point set as a home location in the profile, with last_heard: null. user-locations; stated for published and profile points; profile points stated by the maintainer (Q10)'
+  conditions: 'Hiding a member''s latest point from a holder of view_user_locations on the same project, reading within the token''s scopes. Reads of another project, or without the permission or the scope, stay covered by integration-gate-enforced, oauth-scope-ceiling and no-existence-leak. The list includes a point set as a home location in the profile, with last_heard: null. user-locations; stated for published and profile points; profile points stated by the maintainer (Q10)'
   tier: security-critical
   false_friend: true
   provenance:
