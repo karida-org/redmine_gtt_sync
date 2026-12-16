@@ -299,7 +299,7 @@
     },
     {
       "entry_point": "get-gtt-sync-time-entries",
-      "parameter": "from-to-as-iso-dates-malformed",
+      "parameter": "from-to-as-iso-dates-a",
       "attacker_controllable": "yes",
       "component": "time-entries",
       "caller_must_enforce": "none: strict-parameter-validation",
@@ -665,7 +665,7 @@
       "property": "strict-parameter-validation",
       "violation_symptom": "wrong-output",
       "severity_tier": "correctness",
-      "conditions": "malformed ids, since, from, to and user_id values answer 400 instead of being dropped or widened into a larger query; other parameters are never widened, but may answer 404 or an empty result instead (a non-numeric project_id or query_id, or issue_id on the time-entry list, which also accepts an array as a list of the caller's own issues), and the integer parsing accepts Ruby's integer literal forms such as 0x10",
+      "conditions": "malformed string values of ids, since, from, to and user_id answer 400 instead of being dropped or widened into a larger query; at the bound commit an array or hash given for from or to raises a TypeError that parse_iso_date does not rescue, so it answers 500 instead of 400, still without widening any query (app/controllers/gtt_sync_controller.rb:360); other parameters are never widened, but may answer 404 or an empty result instead (a non-numeric project_id or query_id, or issue_id on the time-entry list, which also accepts an array as a list of the caller's own issues), and the integer parsing accepts Ruby's integer literal forms such as 0x10",
       "provenance": "documented",
       "source": "app/controllers/gtt_sync_controller.rb issue_documents comment"
     },

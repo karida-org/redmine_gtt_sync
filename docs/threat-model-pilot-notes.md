@@ -199,3 +199,8 @@ and 11 and 12 by the wave 1 answers.
     member grant opens both to every signed-in user, without any project
     enabling the module. The maintainer says this is not intended (Q2).
     Remove the §1.12 entry `per-project-gate-on-global-routes` when fixed.
+13. Answer 400, not 500, for a structured `from` or `to` on the time-entry
+    list. `parse_iso_date` rescues only `ArgumentError`, so a request such as
+    `from[]=2026-01-01` raises a `TypeError` from `Date.iso8601`. Rescue
+    `TypeError` too, or reject non-string values first, and add a request
+    test. No query is widened, so this is a correctness fix.

@@ -1,7 +1,7 @@
 # threat-model.yaml: derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: redmine_gtt_sync
-prose_version: threat-model.md@sha256:ea6aa442fdba90eaf973c3292ef3000c36ef055c16a67949c88f71f5084ff80d
+prose_version: threat-model.md@sha256:97c31f3a3cdfd2348920943e4ed011b545a0c696d80e446497e2d2f37d0f4660
 model_status: accepted
 triage_policy: strict
 confidence:
@@ -336,7 +336,7 @@ entry_points:
     provenance:
       kind: documented
       source: README.md, Endpoints
-  - name: from-to-as-iso-dates-malformed
+  - name: from-to-as-iso-dates-a
     attacker_controllable: true
     control_kinds:
     - data
@@ -665,7 +665,7 @@ contract_dimensions:
 - component: read-contract
   dimension: concurrency-reentrancy
   status: claimed
-  conditions: the change feed never loses a change under concurrent writes, at the cost of at-least-once delivery
+  conditions: under concurrent writes the change feed never loses a change whose write commits within the ten-second settle delay of its updated_on stamp, at the cost of at-least-once delivery; a later commit, or a clock difference between application servers larger than the delay, can lose one
   property_id: change-feed-at-least-once
   provenance:
     kind: documented
@@ -1578,7 +1578,7 @@ properties_claimed:
   - read-contract
   - time-entries
   tier: correctness-only
-  conditions: malformed ids, since, from, to and user_id values answer 400 instead of being dropped or widened into a larger query; other parameters are never widened, but may answer 404 or an empty result instead (a non-numeric project_id or query_id, or issue_id on the time-entry list, which also accepts an array as a list of the caller's own issues), and the integer parsing accepts Ruby's integer literal forms such as 0x10
+  conditions: malformed string values of ids, since, from, to and user_id answer 400 instead of being dropped or widened into a larger query; at the bound commit an array or hash given for from or to raises a TypeError that parse_iso_date does not rescue, so it answers 500 instead of 400, still without widening any query (app/controllers/gtt_sync_controller.rb:360); other parameters are never widened, but may answer 404 or an empty result instead (a non-numeric project_id or query_id, or issue_id on the time-entry list, which also accepts an array as a list of the caller's own issues), and the integer parsing accepts Ruby's integer literal forms such as 0x10
   violation_symptoms:
   - wrong-output
   provenance:
