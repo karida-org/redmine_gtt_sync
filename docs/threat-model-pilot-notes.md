@@ -17,8 +17,9 @@ improvements go into issues.
 - Sections of the Geolonia bank used: A (hosted service), C (multi-tenant
   service) and G (meta). The other sections (LLM in the loop, catalogues,
   command lines and Actions, infrastructure code) do not apply.
-- Result: 20 open questions in four waves of three to six, 177 documented
-  claims, 5 inferred and 60 assumptions. The validator passes with one
+- Result of the first draft: 20 open questions in four waves of three to
+  six, 177 documented claims, 5 inferred and 60 assumptions. After wave 1:
+  177 documented, 30 maintainer, 1 inferred and 37 assumptions. The validator passes with one
   warning (length, see below).
 
 ## Where the questions came from
@@ -42,6 +43,28 @@ The model numbers its questions Q1 to Q20. Their sources:
 | Q18 binding | Geolonia Q110 |
 | Q19 triage policy | Geolonia Q111 |
 | Q20 split with the client model | new, see below |
+
+## Answers so far
+
+The maintainer answered wave 1 in one batch in 2026-12. Q1, Q3 and Q4 were
+accepted as proposed. The others:
+
+- Q2: yes to the first three stances. The global check on location
+  publishing and the Connect page is not intended. The model disclaims it in
+  §1.12 (`per-project-gate-on-global-routes`) until it is fixed (candidate
+  issue 12).
+- Q5: yes, with a change. `SECURITY.md` names GitHub private vulnerability
+  reporting as the main channel and e-mail as the alternative.
+- Q6: yes to the scope ceiling, the `admin` scope escape, `admin` on a
+  managed application being unsupported, API keys carrying no scopes, and
+  HTTP Basic being supported. The session path through a non-JSON format
+  suffix is not wanted. The model disclaims it in §1.12
+  (`format-suffix-session-auth`) and does not call it supported (candidate
+  issue 11).
+
+The backtest was re-run on the changed areas. Three synthesized items now
+close on maintainer claims, and two items were added for the new
+disclaimers. Waves 2 to 4 (Q7 to Q20) are still open.
 
 ## Questions the bank lacked
 
@@ -83,7 +106,7 @@ Written in the bank's style, as candidates for the next version of the bank.
   `x-oauth-scope-narrowing` and `x-existence-disclosure`.
 - Two integrators: the Redmine operator who installs the plugin, and the
   authors of API clients. §1.13 is split by role.
-- Length: the validator warns at about 12,900 words, against its 3 to 8 page
+- Length: the validator warns at about 12,700 words, against its 3 to 8 page
   range. The input table and the contract-dimension matrix account for most
   of it. This is within what the earlier Geolonia pilots saw for services
   and is left as it is.
@@ -123,7 +146,7 @@ Written in the bank's style, as candidates for the next version of the bank.
 
 ## Candidate issues kept out of the model
 
-To be filed after the maintainer has read the draft:
+To be filed after the maintainer has read the draft (number 10 is done):
 
 1. The README links the repository of a client that is not public. Link to
    public documentation instead, or name the client without a link.
@@ -146,8 +169,15 @@ To be filed after the maintainer has read the draft:
 9. `view_user_locations` has no restriction that keeps it from being granted
    to the Anonymous role (Q2).
 10. Add a `SECURITY.md` that links the model once wave 1 is answered (Q5).
-11. Hardening to consider: the contract routes keep Rails' optional format
+    Done with wave 1.
+11. Restrict the contract routes to JSON. They keep Rails' optional format
     suffix, so `.html` turns a request into a session-authenticated one
-    without token scopes (Q6). `format: false` or a JSON-only constraint on
-    the routes would close that path. Confirm the behaviour on a test
-    instance first.
+    without token scopes. The maintainer does not want this path (Q6).
+    `format: false` or a JSON-only constraint on the routes would close it.
+    Confirm the behaviour on a test instance first, then remove the §1.12
+    entry `format-suffix-session-auth`.
+12. Scope the `use_gtt_sync` check per project on location publishing and
+    the Connect page. Today it checks all of the user's roles, so a Non
+    member grant opens both to every signed-in user, without any project
+    enabling the module. The maintainer says this is not intended (Q2).
+    Remove the §1.12 entry `per-project-gate-on-global-routes` when fixed.

@@ -27,11 +27,12 @@
     branch of the upstream Redmine repository. No other tool fed content into
     the model.
 - **Reporting cross-reference**: §1.11 (claimed-property) findings go to the
-  maintainers privately, through GitHub private vulnerability reporting on
-  this repository or by email as the organization's default security policy
-  describes. §1.3 and §1.12 findings are closed by citing this document.
-- **Status**: unratified draft. The open questions in §1.18 are proposed
-  answers awaiting the maintainer. Any disposition that closes a report
+  maintainers privately, as `SECURITY.md` describes: GitHub private
+  vulnerability reporting on this repository, or e-mail with a subject that
+  starts with "Security". §1.3 and §1.12 findings are closed by citing this document.
+- **Status**: under maintainer review. Wave 1 (Q1 to Q6) was answered by the
+  maintainer in 2026-12 and is applied; waves 2 to 4 in §1.18 are proposed
+  answers still awaiting the maintainer. Any disposition that closes a report
   against the reporter must be licensed by a **documented** or **maintainer**
   claim; an **inferred** claim may escalate a report but never close it, and
   an **assumption** closes only what the triage policy below permits.
@@ -46,8 +47,8 @@
   from code or absence of a feature, left open as question `QN`.
 - **Glossary**: a short plain-language key is inlined at the end of this
   document (see "Glossary" after §1.19).
-- **Confidence**: 177 documented / 0 maintainer / 5 inferred / 60 assumption. Counting rule: one tag per parenthesized provenance marker in the body (§1.2 onward, header excluded), table cells and bullets alike; the plugin validator counts the same way.
-- **Backtest note**: routed a 25-item corpus (10 items with a real historical outcome, taken from this repository's security-relevant fix commits, 15 synthesized) in 14 clusters across all 7 in-scope component families. Dispositions: 10 `VALID`, 0 `VALID-HARDENING`, 1 `OUT-OF-MODEL: trusted-input`, 1 `OUT-OF-MODEL: adversary-not-in-scope`, 1 `OUT-OF-MODEL: unsupported-component`, 2 `OUT-OF-MODEL: non-default-build`, 1 `OUT-OF-MODEL: dependency-contract`, 5 `BY-DESIGN: property-disclaimed`, 3 `KNOWN-NON-FINDING`, 1 `MODEL-GAP`. Fail-safe figure: 0 of the 10 historically-fixed items routed to a closing disposition (all 10 `VALID`). Of the 15 synthesized items, 7 close outright under the `strict` policy; 7 escalate because their licensing claim is still an **assumption**, which is the expected state of a draft; and 1, a scanner report about the SQL fragment in the change feed, is a `MODEL-GAP` that Q9 resolves. The routing table stays producer-side in an ignored file, as the plugin's leave-out rule requires; only these aggregate figures are published.
+- **Confidence**: 177 documented / 30 maintainer / 1 inferred / 37 assumption. Counting rule: one tag per parenthesized provenance marker in the body (§1.2 onward, header excluded), table cells and bullets alike; the plugin validator counts the same way.
+- **Backtest note**: routed a 27-item corpus (10 items with a real historical outcome, taken from this repository's security-relevant fix commits, 17 synthesized, 2 of them added when wave 1 was applied) in 14 clusters across all 7 in-scope component families. Dispositions: 10 `VALID`, 0 `VALID-HARDENING`, 1 `OUT-OF-MODEL: trusted-input`, 1 `OUT-OF-MODEL: adversary-not-in-scope`, 1 `OUT-OF-MODEL: unsupported-component`, 2 `OUT-OF-MODEL: non-default-build`, 1 `OUT-OF-MODEL: dependency-contract`, 7 `BY-DESIGN: property-disclaimed`, 3 `KNOWN-NON-FINDING`, 1 `MODEL-GAP`. Fail-safe figure: 0 of the 10 historically-fixed items routed to a closing disposition (all 10 `VALID`). Of the 17 synthesized items, 12 close outright under the `strict` policy, 3 of them newly licensed by wave 1 answers; 4 escalate because their licensing claim is still an **assumption** from waves 2 to 4; and 1, a scanner report about the SQL fragment in the change feed, is a `MODEL-GAP` that Q9 resolves. The routing table stays producer-side in an ignored file, as the plugin's leave-out rule requires; only these aggregate figures are published.
 - **Sibling models**: the QTask client for QGIS keeps its own threat model in
   its own repository, drafted at the same time as this one. This model covers
   the server side of the sync contract; the client model covers what QTask
@@ -126,7 +127,7 @@ Roles, as the integrator split requires:
   who can write issue subjects, descriptions, notes, custom-field values,
   attachment file names, project names or user names in Redmine, by any
   route Redmine offers. Their text reaches every sync client unchanged
-  *(assumption, Q1)*.
+  *(maintainer, 2026-12)*.
 - **Client author (integrator)**: QTask, the Georeport mobile app and any
   other client. They consume the payloads and must treat the editing
   contract as advice and the text as untrusted *(documented, README.md,
@@ -144,7 +145,7 @@ Roles, as the integrator split requires:
 | `redmine-core` | Redmine's REST API for issue, note, attachment and project writes, `safe_attributes`, `lock_version` checks, API-key and OAuth authentication, Doorkeeper | network, database | out (see §1.3) | *(documented, README.md, How it works)* |
 | `redmine-gtt` | geometry storage, the GeoJSON write path and the base geo API of `redmine_gtt` | database | out (see §1.3) | *(documented, README.md, opening paragraph)* |
 | `clients` | QTask, the Georeport mobile app, QGIS, QField | user machines | out (see §1.3) | *(documented, README.md, opening paragraph)* |
-| `tests-and-ci` | `test/`, `.github/`, `.rubocop.yml`, `.pre-commit-config.yaml`, `.pinact.yml` | n/a | out (see §1.3) | *(assumption, Q3)* |
+| `tests-and-ci` | `test/`, `.github/`, `.rubocop.yml`, `.pre-commit-config.yaml`, `.pinact.yml` | n/a | out (see §1.3) | *(maintainer, 2026-12)* |
 
 ## 1.3 Out of scope (explicit non-goals)
 
@@ -178,7 +179,7 @@ Roles, as the integrator split requires:
   opening paragraph)*.
 - **Shipped-but-unsupported code.** `test/` and the CI configuration under
   `.github/` are development tooling and never load in a production Redmine
-  *(assumption, Q3)*.
+  *(maintainer, 2026-12)*.
 - **Planned endpoints are not modeled.** The capabilities probe keeps flags
   for planned or dropped endpoints (OGC API Features, bulk geometry write,
   WFS-T) that report `false` until a route exists *(documented,
@@ -188,7 +189,7 @@ Roles, as the integrator split requires:
   hostile client application the user chose to authorize (it holds the user's
   token by the user's choice); side-channel observation of response timing;
   and attacks on the network between client and server, which the operator's
-  TLS setup handles *(assumption, Q1)*.
+  TLS setup handles *(maintainer, 2026-12)*.
 
 ## 1.4 Trust boundaries and data flow
 
@@ -236,11 +237,13 @@ flowchart LR
 
 Trust transitions: a request becomes "authenticated as user U" only when
 Redmine core resolves an API key, an accessible OAuth token or HTTP Basic
-credentials, and only when the REST web service setting is on *(inferred,
-Q2)*. Every route keeps Rails' optional format suffix, so a request for a
-non-JSON format (for example `.html`) is not an API request to Redmine and is
-authenticated by the browser session instead, with no token scopes and with
-Redmine's CSRF check on the two writes *(assumption, Q6)*. It becomes "integration
+credentials, and only when the REST web service setting is on *(maintainer, 2026-12)*. At the bound commit every route also keeps Rails' optional format
+suffix, so a request for a non-JSON format (for example `.html`) is not an
+API request to Redmine and is authenticated by the browser session instead,
+with no token scopes and with Redmine's CSRF check on the two writes. This is
+not a supported way to call the contract; §1.12
+`format-suffix-session-auth` disclaims it until the routes are restricted
+*(maintainer, 2026-12)*. It becomes "integration
 client for project P" only when U holds `use_gtt_sync` on P, which already
 requires the `gtt_sync` module to be enabled on P *(documented,
 `app/controllers/gtt_sync_controller.rb` `integration_allowed?` comment)*.
@@ -248,7 +251,9 @@ The routes with no project (publishing a location, the Connect page and the
 cross-project branches) check `use_gtt_sync` globally: any role of U,
 including the built-in Non member role, that holds the permission passes,
 whether or not any project has the module enabled
-(`app/controllers/gtt_sync_controller.rb:309`) *(assumption, Q2)*.
+(`app/controllers/gtt_sync_controller.rb:309`). This is not the intended
+behaviour; §1.12 `per-project-gate-on-global-routes` disclaims it until the
+check is scoped per project *(maintainer, 2026-12)*.
 Issue data additionally requires `view_issues` on P *(documented,
 `app/controllers/gtt_sync_controller.rb` `integration_allowed?` comment)*.
 Over OAuth both checks go through `User#allowed_to?`, which intersects the
@@ -283,7 +288,7 @@ Reachability precondition per component:
   *(documented, README.md, Requirements)*.
 - **Processes and threads**: Redmine's application server may run several
   processes and threads; the plugin keeps no cache of its own across
-  requests, so every request reads the database afresh *(assumption, Q3)*.
+  requests, so every request reads the database afresh *(maintainer, 2026-12)*.
 - **Clock**: the change feed holds back rows younger than ten seconds and
   compares `updated_on` against the clock of the application server that
   answers the request, while `updated_on` was stamped by the writer's; a large
@@ -305,10 +310,10 @@ named in §1.9 can do more on the plugin's behalf.
 - **No child processes and no dynamic code loading.** A search of the
   shipped Ruby for `system(`, `spawn`, `exec(`, backticks, `Open3`,
   `IO.popen`, `eval`, `instance_eval`, `class_eval`, `send(` and
-  `constantize` finds nothing outside comments *(assumption, Q3)*.
+  `constantize` finds nothing outside comments *(maintainer, 2026-12)*.
 - **No outbound network requests.** No HTTP client is used; the plugin only
-  answers requests *(assumption, Q3)*.
-- **No environment reads.** No `ENV[` access *(assumption, Q3)*.
+  answers requests *(maintainer, 2026-12)*.
+- **No environment reads.** No `ENV[` access *(maintainer, 2026-12)*.
 - **Database writes**: time entries through `TimeEntry#save`; the caller's
   `users.geom` and `users.geom_updated_on` through `update_columns`, which
   skips validations and callbacks on purpose (`lib/redmine_gtt_sync/user_locations.rb:74`);
@@ -320,7 +325,7 @@ named in §1.9 can do more on the plugin's behalf.
   to it (`lib/redmine_gtt_sync/assets.rb:85`) *(documented,
   `lib/redmine_gtt_sync/assets.rb` `copy` comment)*.
 - **Logs**: a warning when a history label cannot be resolved and when the
-  asset mirror fails *(assumption, Q3)*.
+  asset mirror fails *(maintainer, 2026-12)*.
 - **Process-wide state**: the plugin registers a Zeitwerk inflection that
   maps the file name `oauth` to the constant `OAuth` for the whole
   application (`init.rb:16`) *(documented, `init.rb` inflection comment)*.
@@ -334,14 +339,14 @@ supported for production unless marked otherwise.
 
 | Knob | Default | Effect on the model | Stance | Provenance |
 | --- | --- | --- | --- | --- |
-| Redmine setting "Enable REST web service" | off in a fresh Redmine | required for API-key and OAuth authentication on every contract endpoint; when off, requests are treated as the anonymous user | required | *(inferred, Q2)* |
+| Redmine setting "Enable REST web service" | off in a fresh Redmine | required for API-key and OAuth authentication on every contract endpoint; when off, requests are treated as the anonymous user | required | *(maintainer, 2026-12)* |
 | `gtt_sync` project module | off per project | gates every contract endpoint for that project | supported | *(documented, README.md, Setup)* |
 | `use_gtt_sync` permission | not granted | gates every contract endpoint; may be granted to any role, including Non member and Anonymous, for public integration (`init.rb:57`) | supported, including Non member and Anonymous | *(documented, `init.rb` project_module comment)* |
 | `view_user_locations` permission | not granted | lets a role read the latest location of every active project member | supported for dispatcher-like member roles | *(documented, README.md, Setup)* |
-| `view_user_locations` granted to Non member or Anonymous | not granted | would expose member locations to non-members or to anyone on a public project | unsupported | *(assumption, Q2)* |
+| `view_user_locations` granted to Non member or Anonymous | not granted | would expose member locations to non-members or to anyone on a public project | unsupported | *(maintainer, 2026-12)* |
 | Advertised desktop and mobile OAuth applications (`oauth_application_uid`, `oauth_mobile_application_uid`) | empty: no client id advertised | only public applications are advertised; a stale or confidential uid advertises nothing | supported | *(documented, `lib/redmine_gtt_sync/capabilities.rb` `advertised_oauth_client_id` comment)* |
 | Scope allowlist of a managed OAuth application | the plugin's `SCOPES` list (`lib/redmine_gtt_sync/oauth.rb:40`) | an administrator may narrow it; the probe then advertises only the granted scopes | supported | *(documented, `lib/redmine_gtt_sync/oauth.rb` `scope_status` comment)* |
-| The `admin` scope added to a managed application | not present | a token carrying `admin` makes an administrator act as one, so token scopes no longer narrow access (Redmine core `User#admin?`) | unsupported | *(assumption, Q6)* |
+| The `admin` scope added to a managed application | not present | a token carrying `admin` makes an administrator act as one, so token scopes no longer narrow access (Redmine core `User#admin?`) | unsupported | *(maintainer, 2026-12)* |
 | Extra redirect URIs on a managed application | the plugin's loopback or custom-scheme URI | advertised as stored; reset by the next click on the set-up button | supported | *(documented, README.md, Setup)* |
 | API-key authentication | allowed on every endpoint | carries the user's full role permissions; no scope narrowing | supported; OAuth recommended | *(documented, README.md, Setup)* |
 | Redmine protocol setting | `http` in a fresh Redmine | IRIs and advertised OAuth endpoints use it; `http` sends tokens and data in clear | `https` required in production | *(assumption, Q14)* |
@@ -361,8 +366,8 @@ Nothing is left untabled.
 | Entry point | Input operand | Attacker-controllable? | Control kind | Caller must enforce | Provenance |
 | --- | --- | --- | --- | --- | --- |
 | every contract route (`integration-gate`) | credential: API key header or parameter, or OAuth bearer token, resolved by Redmine core | yes | x-identity | none: integration-gate-enforced | *(documented, README.md, How it works)* |
-| every contract route | HTTP Basic credentials (user name and secret, or an API key as the user name), resolved by Redmine core | yes | x-identity | none: integration-gate-enforced | *(assumption, Q6)* |
-| every route, with a non-JSON format suffix | browser session or remember-me cookie, resolved by Redmine core because the request is then not an API request; no token scopes apply | yes | x-identity | none: integration-gate-enforced | *(assumption, Q6)* |
+| every contract route | HTTP Basic credentials (user name and secret, or an API key as the user name), resolved by Redmine core | yes | x-identity | none: integration-gate-enforced | *(maintainer, 2026-12)* |
+| every route, with a non-JSON format suffix | browser session or remember-me cookie, resolved by Redmine core because the request is then not an API request; no token scopes apply; not a supported calling path (§1.12 `format-suffix-session-auth`) | yes | x-identity | none: integration-gate-enforced | *(maintainer, 2026-12)* |
 | every contract route | OAuth token scopes, attached by Redmine core | yes, by the token holder within what the application allows | x-identity | none: oauth-scope-ceiling | *(documented, `app/controllers/gtt_sync_controller.rb` `publish_location` comment)* |
 | `GET /gtt_sync/capabilities` (`capabilities-probe`) | request line and headers; nothing is read from the request | yes | data, rate | rate-limit and restrict the instance at the edge | *(documented, README.md, Endpoints)* |
 | `GET /gtt_sync/projects/:id/bundle` (`read-contract`) | `:id`, a project identifier or numeric id, resolved inside `Project.visible` (`app/controllers/gtt_sync_controller.rb:479`) | yes | data, resource-name | none: no-existence-leak | *(documented, `app/controllers/gtt_sync_controller.rb` `find_visible_project` comment)* |
@@ -458,7 +463,7 @@ where they apply):
 | user-locations | resource complexity | disclaimed | no rate limit on publishing | §1.12 rate-limiting | *(assumption, Q8)* |
 | user-locations | x-authorization-delegation | claimed | publishing writes only the caller's row; reading needs `view_user_locations` | §1.11 own-data-writes-and-reads | *(documented, `app/controllers/gtt_sync_controller.rb` `publish_location` comment)* |
 | oauth-setup | numeric domain | N/A | no numeric input | §1.7 | *(documented, `app/controllers/gtt_sync_settings_controller.rb` class comment)* |
-| oauth-setup | failure atomicity | claimed | provisioning saves the application, then selects it; a failure shows an error and leaves the settings unchanged, though the application may already be saved when only the settings write fails (`app/controllers/gtt_sync_settings_controller.rb:35`) | §1.11 provisioning-admin-only | *(inferred, Q3)* |
+| oauth-setup | failure atomicity | claimed | provisioning saves the application, then selects it; a failure shows an error and leaves the settings unchanged, though the application may already be saved when only the settings write fails (`app/controllers/gtt_sync_settings_controller.rb:35`) | §1.11 provisioning-admin-only | *(maintainer, 2026-12)* |
 | oauth-setup | recursive/cyclic topology | N/A | flat records | §1.7 | *(documented, `lib/redmine_gtt_sync/oauth.rb` module comment)* |
 | oauth-setup | callback execution | N/A | no caller-supplied code | §1.7 | *(documented, `lib/redmine_gtt_sync/oauth.rb` module comment)* |
 | oauth-setup | serialization/reconstruction | claimed | the downloadable QGIS config carries no client secret and only the scopes the application grants | §1.11 only-public-clients-advertised | *(documented, `lib/redmine_gtt_sync/oauth.rb` `qgis_oauth2_config` comment)* |
@@ -531,16 +536,16 @@ plugin installed and the REST web service on *(documented, README.md, Setup)*.
 | Authenticated user without integration access (no `use_gtt_sync`, or the module is off) | **yes** | valid API key or token; any request | none beyond Redmine's own grants | read issue data through the sync API that Redmine would refuse or that the operator did not open for integration | *(documented, README.md, How it works)* |
 | Integration user (holds `use_gtt_sync` and `view_issues` in some projects) | **yes** | all contract endpoints for their projects; crafted ids, query ids, cursors, dates and bodies; large scopes | cannot act as another user; cannot change roles or settings | read other projects, private issues, private notes, others' time entries or locations; write for someone else; exhaust the server | *(documented, README.md, How it works)* |
 | Holder of a narrow-scoped OAuth token (a client the user authorized, or a stolen token) | **yes** | the user's roles intersected with the token's scopes | cannot widen scopes; cannot use `admin` unless the application grants it | exceed the scopes, for example read issues with a token that lacks `view_issues`, or move the pin with a read-only token | *(documented, `app/controllers/gtt_sync_controller.rb` `publish_location` comment)* |
-| State author (any Redmine user who writes issue content, with no sync credential) | **yes** | choose subjects, descriptions, notes, custom values, file names, category, version and project names | cannot call the sync API through this role alone | attack sync clients through the text and files they render | *(assumption, Q1)* |
+| State author (any Redmine user who writes issue content, with no sync credential) | **yes** | choose subjects, descriptions, notes, custom values, file names, category, version and project names | cannot call the sync API through this role alone | attack sync clients through the text and files they render | *(maintainer, 2026-12)* |
 | On-path network observer | **yes** | read and modify traffic when the instance is served over `http` | cannot break TLS when the operator serves `https` | steal tokens and keys; read issue data | *(assumption, Q14)* |
 | Holder of `view_user_locations` | no | reads members' latest points by design | (trusted for positions by the operator's grant) | n/a | *(documented, README.md, Setup)* |
-| Redmine administrator, operator and host | no | control settings, roles, OAuth applications, the database and the code; core lets an administrator act as another user through the API | (has already won) | n/a | *(assumption, Q1)* |
-| An OAuth client the user authorized | no | holds the user's token by the user's choice | (trusted by the user) | n/a | *(assumption, Q1)* |
+| Redmine administrator, operator and host | no | control settings, roles, OAuth applications, the database and the code; core lets an administrator act as another user through the API | (has already won) | n/a | *(maintainer, 2026-12)* |
+| An OAuth client the user authorized | no | holds the user's token by the user's choice | (trusted by the user) | n/a | *(maintainer, 2026-12)* |
 
 The co-tenant in this model is the user of another project on the same
 instance: a report showing that a request authenticated for project A reads,
 writes or learns the existence of project B's data without Redmine granting it
-is `VALID` *(assumption, Q4)*. This project is not distributed, so there is no
+is `VALID` *(maintainer, 2026-12)*. This project is not distributed, so there is no
 Byzantine participant.
 
 ## 1.11 Security properties the project provides
@@ -549,7 +554,7 @@ Each property states its conditions, violation symptom, tier, what voids it,
 and provenance. Resource properties state a threshold.
 
 - **`runs-as-authenticated-user`** (`integration-gate`, `read-contract`, `time-entries`, `user-locations`): every contract endpoint resolves data as the authenticated user, through Redmine's own visibility scopes and safe attributes, and passes that user explicitly to every shaping module; the plugin never reads or writes with elevated rights. *Violation symptom*: `x-privilege-escalation` (a response or write exceeds what Redmine grants the user). *Tier*: security-critical. *Voided by*: nothing in configuration. Search: `grep -rn "User.current" lib` finds no use inside the shaping modules except as a default argument of `TimeEntries`. *(documented, README.md, How it works)*
-- **`integration-gate-enforced`** (`integration-gate`): every project-scoped route requires `use_gtt_sync` on a project with the `gtt_sync` module enabled; reading locations requires `use_gtt_sync` and `view_user_locations` on the project; publishing a location and the Connect page require a signed-in user whose roles hold `use_gtt_sync` globally, which the built-in Non member role satisfies when it holds the permission and which does not check that any project has the module enabled (`app/controllers/gtt_sync_controller.rb:309`); the two provisioning routes require an administrator instead (`provisioning-admin-only`); the capabilities probe is public. *Violation symptom*: `x-auth-bypass`. *Tier*: security-critical. *Voided by*: nothing; granting the permission to Non member or Anonymous is a supported operator choice that opens the gate on purpose (§1.6). *(documented, README.md, Setup)*
+- **`integration-gate-enforced`** (`integration-gate`): every project-scoped route requires `use_gtt_sync` on a project with the `gtt_sync` module enabled; reading locations requires `use_gtt_sync` and `view_user_locations` on the project; publishing a location and the Connect page require a signed-in user whose roles hold `use_gtt_sync`; at the bound commit that check is global rather than per project, which is disclaimed in §1.12 `per-project-gate-on-global-routes` (`app/controllers/gtt_sync_controller.rb:309`); the two provisioning routes require an administrator instead (`provisioning-admin-only`); the capabilities probe is public. *Violation symptom*: `x-auth-bypass`. *Tier*: security-critical. *Voided by*: nothing; granting the permission to Non member or Anonymous is a supported operator choice that opens the gate on purpose (§1.6). *(documented, README.md, Setup)*
 - **`issue-data-needs-view-issues`** (`integration-gate`, `read-contract`, `time-entries`): every endpoint that returns issue data also requires `view_issues` on the project, answering 403 otherwise (`app/controllers/gtt_sync_controller.rb:456`); the cross-project branches intersect the project set with it. *Violation symptom*: `info-leak`. *Tier*: security-critical. *Voided by*: nothing. *(documented, `app/controllers/gtt_sync_controller.rb` `integration_allowed?` comment)*
 - **`no-existence-leak`** (`read-contract`, `user-locations`): an issue or project the user may not see answers exactly like a missing one: 404 for a single id, omission from a batch, and 404 for a hidden project on every project-scoped route. *Violation symptom*: `info-leak` (existence oracle). *Tier*: security-critical. *Voided by*: nothing; response timing is not covered (§1.12). *(documented, README.md, Endpoints; `app/controllers/gtt_sync_controller.rb` `find_visible_project` comment)*
 - **`subproject-gate-on-query-results`** (`read-contract`): issues that a saved query or a project with subprojects brings in are kept only when their own project passes `use_gtt_sync` (`app/controllers/gtt_sync_controller.rb:414`). *Violation symptom*: `x-auth-bypass` (an issue from a project without the module appears). *Tier*: security-critical. *Voided by*: nothing. *(documented, `app/controllers/gtt_sync_controller.rb` `project_bundle` comment)*
@@ -607,7 +612,9 @@ report on its own (§1.17 silence floor).
 | `public-client-authentication` | Authentication of the client application. The managed applications are public PKCE clients with no secret; anyone can start a sign-in with the advertised client id. | `oauth-setup`, `capabilities-probe`; stated | security-critical | **yes**: the client id looks like a credential and is not one | *(documented, `lib/redmine_gtt_sync/oauth.rb` `advertisement` comment)* |
 | `capabilities-confidentiality` | Confidentiality of the probe: versions, feature flags, text formatting, OAuth endpoints, public client ids, redirect URIs and scopes. | `capabilities-probe`; stated: a public feature-detection probe | correctness-only | no | *(documented, README.md, Endpoints; `lib/redmine_gtt_sync/capabilities.rb` `report` comment)* |
 | `transport-security` | Confidentiality or integrity of requests and responses. TLS is the operator's. | all families; absence-based | security-critical | no | *(assumption, Q14)* |
-| `timing-side-channels` | Equal response time for hidden and missing records. | `read-contract`; absence-based | correctness-only | no | *(inferred, Q4)* |
+| `timing-side-channels` | Equal response time for hidden and missing records. | `read-contract`; absence-based | correctness-only | no | *(maintainer, 2026-12)* |
+| `per-project-gate-on-global-routes` | A per-project integration gate on publishing a location and on the Connect page. At the bound commit both check `use_gtt_sync` across all of the user's roles, so a grant to the built-in Non member role opens them to every signed-in user, and no check confirms that any project enables the module. This is not intended; scoping the check per project is a planned fix, and this entry is removed when it lands. | `user-locations`, `oauth-setup`; stated, for the bound commit only | security-critical | **yes**: the module looks like it gates every route | *(maintainer, 2026-12)* |
+| `format-suffix-session-auth` | Rejection of non-JSON requests on the contract routes. At the bound commit a route requested with a non-JSON format suffix (such as `.html`) is authenticated by the browser session, with no token scopes; Redmine's permission checks and its CSRF check on writes still apply. This is not a supported calling path; restricting the routes to JSON is a planned fix, and this entry is removed when it lands. | `integration-gate`; stated, for the bound commit only | security-critical | **yes**: the routes default to JSON and look API-only | *(maintainer, 2026-12)* |
 | `reconcile-preserves-custom-settings` | Keeping an administrator's custom redirect URIs or narrowed scopes on a managed application across a click on the set-up button. | `oauth-setup`; stated | correctness-only | no | *(documented, README.md, Setup)* |
 
 Well-known attack classes for this category, each left to the integrator in
@@ -633,7 +640,7 @@ What each integrator must do for §1.5 to §1.10 to hold. The Redmine operator:
   *(documented, README.md, Setup)*. (`grant-permissions-deliberately`)
 - **Prefer OAuth over API keys** for clients *(documented, README.md,
   Setup)*, and keep the `admin` scope off the managed applications
-  *(assumption, Q6)*.
+  *(maintainer, 2026-12)*.
   (`prefer-oauth-least-privilege`)
 - **Re-apply custom redirect URIs or scope changes** after clicking a set-up
   button again, because it resets the managed application to the plugin
@@ -643,7 +650,7 @@ What each integrator must do for §1.5 to §1.10 to hold. The Redmine operator:
   *(assumption, Q8)*. (`rate-limit-at-the-edge`)
 - **Restrict administrator accounts**: administrators provision OAuth
   applications, choose which ones the probe advertises and can act as other
-  users through the API *(assumption, Q1)*. (`restrict-administrator-accounts`)
+  users through the API *(maintainer, 2026-12)*. (`restrict-administrator-accounts`)
 - **Treat database backups and access logs as location data** once location
   publishing is in use: the plugin keeps only the latest point, but backups,
   query logs and request logs can keep older ones *(assumption, Q10)*.
@@ -678,7 +685,7 @@ The client author (QTask, the Georeport app, any other client):
 
 - **Granting `view_user_locations` to Non member or Anonymous on a public
   project.** Looks like convenient dispatch; it publishes members' positions to
-  anyone. Instead: a member role for dispatchers *(assumption, Q2)*.
+  anyone. Instead: a member role for dispatchers *(maintainer, 2026-12)*.
 - **Rendering issue text from a bundle as HTML without escaping.** Looks safe
   because the data came from an authenticated API; any Redmine user who can
   write a subject or a note controls it. Instead: escape every field
@@ -692,7 +699,7 @@ The client author (QTask, the Georeport app, any other client):
   *(documented, README.md, Setup)*.
 - **Adding the `admin` scope to a managed application.** Looks like it helps
   administrators use QTask; it removes the scope ceiling for them. Instead:
-  keep the plugin's scope list *(assumption, Q6)*.
+  keep the plugin's scope list *(maintainer, 2026-12)*.
 - **Serving Redmine over `http`, or with a host-name setting that differs from
   the public URL.** Looks like it works; tokens travel in clear, and clients
   get IRIs and sign-in URLs for the wrong origin. Instead: `https` and a
@@ -783,68 +790,14 @@ finding keeps its disposition and goes to the maintainer; it is not a
 
 ## 1.18 Open questions for the maintainers
 
-Answer in one batch if you can, for example "Q1 yes, Q2 no, Q7 yes but ...".
+Answer in one batch if you can, for example "Q7 yes, Q8 no, Q9 yes but ...".
 Each question carries a proposed answer; "yes" accepts it.
 
-**Wave 1: scope, configuration, side effects, coexistence**
-
-- **Q1**: We believe the roles are: Redmine administrators and the operator
-  are trusted for the instance; an API client user is trusted for exactly what
-  Redmine grants them, narrowed by token scopes; the state author (any user who
-  writes issue content, with no sync credential) is untrusted; and a client the
-  user authorized is trusted by that user's choice. The plugin is a read-side
-  shaper with two own-data writes, and every issue write is Redmine core's.
-  Is that right, and is any role missing?
-  - Proposed answer: yes, as stated; no role missing.
-  - Lands in: §1.2, §1.3, §1.10 and §1.13; licenses the state-author rows and
-    `OUT-OF-MODEL: adversary-not-in-scope` for administrators and authorized
-    clients.
-- **Q2**: We believe the REST web service must be on for the contract to work
-  at all, `use_gtt_sync` may be granted to any role including Non member and
-  Anonymous, and `view_user_locations` granted to Non member or Anonymous is
-  unsupported. Also: publishing a location and the Connect page check
-  `use_gtt_sync` across all of the user's roles, so a Non member grant lets
-  every signed-in user publish a location even where no project enables the
-  module. Confirm each stance, and whether that last behaviour is intended.
-  - Proposed answer: yes to all three; the global check is intended.
-  - Lands in: §1.4, §1.6, §1.11 `integration-gate-enforced` and §1.14; licenses `OUT-OF-MODEL: non-default-build` for a
-    location leak that needs the unsupported grant.
-- **Q3**: We believe the side-effects inventory in §1.5 is complete for the
-  shipped code: no child processes, no dynamic code loading, no outbound
-  network requests, no environment reads, database writes only for time
-  entries, the caller's location, OAuth applications and settings, filesystem
-  writes only by the boot-time asset mirror, two log warnings, and one
-  application-wide Zeitwerk inflection. We also believe `test/` and the CI
-  configuration are development tooling outside the model. Are these
-  deliberate guarantees, so that a new side effect is a model change?
-  - Proposed answer: yes; treat them as guarantees and review any new one.
-  - Lands in: §1.2, §1.3 and §1.5.
-- **Q4**: We believe the tenant boundary is the Redmine project and role: a
-  request authenticated for project A can never read, write or learn the
-  existence of project B's data unless Redmine grants it, and a report showing
-  that is `VALID`. Timing differences between hidden and missing records are
-  disclaimed. Confirm.
-  - Proposed answer: yes to both.
-  - Lands in: §1.10, and `timing-side-channels` in §1.12.
-- **Q5**: We believe reports go through GitHub private vulnerability reporting
-  on this repository (enabled) or the organization's default security policy,
-  and that a `SECURITY.md` linking this model should be added once this wave
-  is answered. The organization's shared security workflows stay outside the
-  model. Confirm.
-  - Proposed answer: yes; add `SECURITY.md` in the ratification commit.
-  - Lands in: §1.1 and a new `SECURITY.md`.
-- **Q6**: We believe the OAuth scope ceiling is a security-critical property,
-  that a token carrying the `admin` scope voids it for administrator accounts
-  (Redmine core skips the scope check for an administrator), that adding
-  `admin` to a managed application is unsupported, and that API keys carry no
-  scopes by design. Also: Redmine accepts HTTP Basic credentials too, and a
-  contract route requested with a non-JSON format suffix (such as `.html`) is
-  authenticated by the browser session, with no scopes and with Redmine's
-  CSRF check on the writes. Confirm that both are supported and need no
-  plugin-side restriction.
-  - Proposed answer: yes to all.
-  - Lands in: §1.4, §1.6, §1.7, §1.11 `oauth-scope-ceiling`, §1.12
-    `api-key-scope-narrowing`, §1.13 and §1.14.
+Wave 1 (Q1 to Q6: roles, configuration support, side effects, the tenant
+boundary, the reporting channel and the OAuth scope ceiling) was answered by
+the maintainer in 2026-12 and is applied in the sections it landed in; its
+claims now carry *(maintainer, 2026-12)* tags. The remaining questions keep
+their numbers.
 
 **Wave 2: inputs and outputs**
 

@@ -1,14 +1,14 @@
 # threat-model.yaml: derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: redmine_gtt_sync
-prose_version: threat-model.md@sha256:4e7338eae12338a8bae3773c0ada4bbfbf0caf156e4fb155fbacded6eb7fa9c5
-model_status: unratified-draft
+prose_version: threat-model.md@sha256:8e8f64ecea48f7199f03cea9ddcc2db09a0c4fca7f4f04ebbb25c863321b6a53
+model_status: under-review
 triage_policy: strict
 confidence:
   documented: 177
-  maintainer: 0
-  inferred: 5
-  assumption: 60
+  maintainer: 30
+  inferred: 1
+  assumption: 37
 generation:
   model: Claude Opus 5.5 (claude-opus-5-5)
   effort: session-default
@@ -86,8 +86,8 @@ components:
   scope: out
   reason: 'out of scope per §1.3: test/, .github/, .rubocop.yml, .pre-commit-config.yaml, .pinact.yml'
   provenance:
-    kind: assumption
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 host_side_effects:
 - effect: child-processes
   stance: absent
@@ -178,8 +178,8 @@ entry_points:
     - x-identity
     caller_must_enforce: 'none: integration-gate-enforced'
     provenance:
-      kind: assumption
-      question_id: Q6
+      kind: maintainer
+      date: 2026-12
   - name: oauth-token-scopes-attached-by-redmine
     attacker_controllable: true
     control_kinds:
@@ -197,8 +197,8 @@ entry_points:
     - x-identity
     caller_must_enforce: 'none: integration-gate-enforced'
     provenance:
-      kind: assumption
-      question_id: Q6
+      kind: maintainer
+      date: 2026-12
 - id: get-gtt-sync-capabilities
   component: capabilities-probe
   parameters:
@@ -815,8 +815,8 @@ contract_dimensions:
   conditions: provisioning saves the application, then selects it; a failure shows an error and leaves the settings unchanged, though the application may already be saved when only the settings write fails (app/controllers/gtt_sync_settings_controller.rb:35)
   property_id: provisioning-admin-only
   provenance:
-    kind: inferred
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 - component: oauth-setup
   dimension: recursive-cyclic-topology
   status: not-applicable
@@ -1126,8 +1126,8 @@ adversaries:
   goals:
   - attack-sync-clients-through-the-text-and
   provenance:
-    kind: assumption
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 - name: on-path-network-observer
   scope: in
   capabilities:
@@ -1157,8 +1157,8 @@ adversaries:
   excluded_capabilities: []
   goals: []
   provenance:
-    kind: assumption
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 - name: an-oauth-client-the-user-authorized
   scope: out
   capabilities:
@@ -1166,8 +1166,8 @@ adversaries:
   excluded_capabilities: []
   goals: []
   provenance:
-    kind: assumption
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 dependency_policy:
   zero_runtime_dependencies: false
   provenance:
@@ -1272,8 +1272,8 @@ build_flags:
   - property_id: integration-gate-enforced
     effect: preserves
   provenance:
-    kind: inferred
-    question_id: Q2
+    kind: maintainer
+    date: 2026-12
   x-note: required for API-key and OAuth authentication
 - name: gtt-sync-project-module
   default: off per project
@@ -1315,8 +1315,8 @@ build_flags:
   - property_id: integration-gate-enforced
     effect: voids
   provenance:
-    kind: assumption
-    question_id: Q2
+    kind: maintainer
+    date: 2026-12
 - name: advertised-desktop-and-mobile-oauth-applications-oauth-application-uid-oauth-mobile-application
   default: 'empty: no client id advertised'
   security_relevant: true
@@ -1345,8 +1345,8 @@ build_flags:
   - property_id: oauth-scope-ceiling
     effect: voids
   provenance:
-    kind: assumption
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
 - name: extra-redirect-uris-on-a-managed-application
   default: the plugin's loopback or custom-scheme URI
   security_relevant: false
@@ -1413,7 +1413,7 @@ properties_claimed:
   components:
   - integration-gate
   tier: security-critical
-  conditions: every project-scoped route requires use_gtt_sync on a project with the gtt_sync module enabled; reading locations requires use_gtt_sync and view_user_locations on the project; publishing a location and the Connect page require a signed-in user whose roles hold use_gtt_sync globally, which the built-in Non member role satisfies when it holds the permission and which does not check that any project has the module enabled (app/controllers/gtt_sync_controller.rb:309); the two provisioning routes require an administrator instead (provisioning-admin-only); the capabilities probe is public
+  conditions: every project-scoped route requires use_gtt_sync on a project with the gtt_sync module enabled; reading locations requires use_gtt_sync and view_user_locations on the project; publishing a location and the Connect page require a signed-in user whose roles hold use_gtt_sync; at the bound commit that check is global rather than per project, which is disclaimed in §1.12 per-project-gate-on-global-routes (app/controllers/gtt_sync_controller.rb:309); the two provisioning routes require an administrator instead (provisioning-admin-only); the capabilities probe is public
   violation_symptoms:
   - x-auth-bypass
   provenance:
@@ -1769,8 +1769,27 @@ properties_disclaimed:
   tier: correctness-only
   false_friend: false
   provenance:
-    kind: inferred
-    question_id: Q4
+    kind: maintainer
+    date: 2026-12
+- id: per-project-gate-on-global-routes
+  components:
+  - user-locations
+  - oauth-setup
+  conditions: A per-project integration gate on publishing a location and on the Connect page. At the bound commit both check use_gtt_sync across all of the user's roles, so a grant to the built-in Non member role opens them to every signed-in user, and no check confirms that any project enables the module. This is not intended; scoping the check per project is a planned fix, and this entry is removed when it lands. user-locations, oauth-setup; stated, for the bound commit only
+  tier: security-critical
+  false_friend: true
+  provenance:
+    kind: maintainer
+    date: 2026-12
+- id: format-suffix-session-auth
+  components:
+  - integration-gate
+  conditions: Rejection of non-JSON requests on the contract routes. At the bound commit a route requested with a non-JSON format suffix (such as .html) is authenticated by the browser session, with no token scopes; Redmine's permission checks and its CSRF check on writes still apply. This is not a supported calling path; restricting the routes to JSON is a planned fix, and this entry is removed when it lands. integration-gate; stated, for the bound commit only
+  tier: security-critical
+  false_friend: true
+  provenance:
+    kind: maintainer
+    date: 2026-12
 - id: reconcile-preserves-custom-settings
   components:
   - oauth-setup
@@ -1834,8 +1853,8 @@ downstream_responsibilities:
   - restrict-administrator-accounts
   - provisioning-admin-only
   provenance:
-    kind: assumption
-    question_id: Q1
+    kind: maintainer
+    date: 2026-12
 - id: protect-location-data-outside-the-plugin
   component: user-locations
   statement: Treat database backups and access logs as location data
@@ -1904,8 +1923,8 @@ known_misuses:
   pattern: Granting view_user_locations to Non member or Anonymous on a public project
   safer_alternative: a member role for dispatchers
   provenance:
-    kind: assumption
-    question_id: Q2
+    kind: maintainer
+    date: 2026-12
 - id: rendering-unescaped-issue-text
   components:
   - read-contract
@@ -1937,8 +1956,8 @@ known_misuses:
   pattern: Adding the admin scope to a managed application
   safer_alternative: keep the plugin's scope list
   provenance:
-    kind: assumption
-    question_id: Q6
+    kind: maintainer
+    date: 2026-12
 - id: http-or-wrong-host-name
   components:
   - read-contract
