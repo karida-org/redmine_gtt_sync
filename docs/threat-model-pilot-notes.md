@@ -18,8 +18,9 @@ improvements go into issues.
   service) and G (meta). The other sections (LLM in the loop, catalogues,
   command lines and Actions, infrastructure code) do not apply.
 - Result of the first draft: 20 open questions in four waves of three to
-  six, 177 documented claims, 5 inferred and 60 assumptions. After wave 1:
-  177 documented, 30 maintainer, 1 inferred and 37 assumptions. The validator passes with one
+  six, 177 documented claims, 5 inferred and 60 assumptions. After all
+  answers: 178 documented and 69 maintainer claims, none inferred and no
+  assumptions, so the model is accepted. The validator passes with one
   warning (length, see below).
 
 ## Where the questions came from
@@ -44,9 +45,10 @@ The model numbers its questions Q1 to Q20. Their sources:
 | Q19 triage policy | Geolonia Q111 |
 | Q20 split with the client model | new, see below |
 
-## Answers so far
+## Answers
 
-The maintainer answered wave 1 in one batch in 2026-12. Q1, Q3 and Q4 were
+The full questions and answers are in `threat-model-questions.md`. The
+maintainer answered wave 1 in one batch in 2026-12. Q1, Q3 and Q4 were
 accepted as proposed. The others:
 
 - Q2: yes to the first three stances. The global check on location
@@ -64,7 +66,15 @@ accepted as proposed. The others:
 
 The backtest was re-run on the changed areas. Three synthesized items now
 close on maintainer claims, and two items were added for the new
-disclaimers. Waves 2 to 4 (Q7 to Q20) are still open.
+disclaimers.
+
+Waves 2 to 4 (Q7 to Q20) came back in a second batch: every proposed answer
+was accepted as written. Q9 added the security-critical property
+`parameterized-queries` and the known non-finding
+`change-feed-sql-fragment`. Q16 and Q17 confirmed candidate issues 5 and 2.
+After the re-run, all 17 synthesized backtest items close and all 10 real
+items stay `VALID`; the SQL scanner case that was a `MODEL-GAP` now matches
+the new non-finding.
 
 ## Questions the bank lacked
 
@@ -106,7 +116,7 @@ Written in the bank's style, as candidates for the next version of the bank.
   `x-oauth-scope-narrowing` and `x-existence-disclosure`.
 - Two integrators: the Redmine operator who installs the plugin, and the
   authors of API clients. §1.13 is split by role.
-- Length: the validator warns at about 12,700 words, against its 3 to 8 page
+- Length: the validator warns at about 12,000 words, against its 3 to 8 page
   range. The input table and the contract-dimension matrix account for most
   of it. This is within what the earlier Geolonia pilots saw for services
   and is left as it is.
@@ -146,7 +156,8 @@ Written in the bank's style, as candidates for the next version of the bank.
 
 ## Candidate issues kept out of the model
 
-To be filed after the maintainer has read the draft (number 10 is done):
+Not filed yet. Number 10 is done; 2 and 5 were confirmed by Q17 and Q16,
+and 11 and 12 by the wave 1 answers.
 
 1. The README links the repository of a client that is not public. Link to
    public documentation instead, or name the client without a link.

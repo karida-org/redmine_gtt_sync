@@ -6,8 +6,8 @@
   "scope_subpath": null,
   "description": "The plugin runs inside one Redmine process, next to `redmine_gtt`, on Redmine 6.1 or higher (RedMica-based builds included) with PostgreSQL and PostGIS. It is the server-side contract that external clients use to read and write GTT geometry; it builds on `redmine_gtt` and never duplicates its geometry storage or base geo API. Every endpoint runs as the authenticated user, through Redmine's own visibility scopes and safe attributes; the plugin is a query optimizer and response shaper, never a privileged path.",
   "confidence": {
-    "documented": 207,
-    "inferred": 38
+    "documented": 247,
+    "inferred": 0
   },
   "components": [
     {
@@ -24,7 +24,7 @@
       "name": "integration-gate",
       "entry_points": [
         "every-contract-route",
-        "every-route-with-a-non-json-format-suffix"
+        "every-route-with-a-format-suffix-other-than-json-or"
       ],
       "touches": [
         "global_state"
@@ -130,43 +130,43 @@
     {
       "component": "capabilities-probe",
       "boundary": "`capabilities-probe`: reachable from any HTTP request, without credentials, even when the instance requires users to sign in (`app/controllers/gtt_sync_controller.rb:12`).",
-      "provenance": "inferred",
+      "provenance": "documented",
       "reachability_precondition": "reachable from any HTTP request, without credentials, even when the instance requires users to sign in (app/controllers/gtt_sync_controller.rb:12)"
     },
     {
       "component": "integration-gate",
       "boundary": "`integration-gate`: reachable from any authenticated request to a contract endpoint.",
-      "provenance": "inferred",
+      "provenance": "documented",
       "reachability_precondition": "reachable from any authenticated request to a contract endpoint"
     },
     {
       "component": "read-contract",
       "boundary": "`read-contract`: reachable from an authenticated request that passed the gate for at least one project, or from issue content a state author wrote.",
-      "provenance": "inferred",
+      "provenance": "documented",
       "reachability_precondition": "reachable from an authenticated request that passed the gate for at least one project, or from issue content a state author wrote"
     },
     {
       "component": "time-entries",
       "boundary": "`time-entries`: reachable from an authenticated request that passed the gate; the create path also needs `log_time` on the issue.",
-      "provenance": "inferred",
+      "provenance": "documented",
       "reachability_precondition": "reachable from an authenticated request that passed the gate; the create path also needs log_time on the issue"
     },
     {
       "component": "user-locations",
       "boundary": "`user-locations`: publishing is reachable from any signed-in user with `use_gtt_sync` in any role, Non member included; reading needs both `use_gtt_sync` and `view_user_locations` on the project.",
-      "provenance": "inferred",
+      "provenance": "documented",
       "reachability_precondition": "publishing is reachable from any signed-in user with use_gtt_sync in any role, Non member included; reading needs both use_gtt_sync and view_user_locations on the project"
     },
     {
       "component": "oauth-setup",
       "boundary": "`oauth-setup`: provisioning is reachable only by an administrator; the Connect page by a signed-in user with `use_gtt_sync` in any role.",
-      "provenance": "inferred",
+      "provenance": "documented",
       "reachability_precondition": "provisioning is reachable only by an administrator; the Connect page by a signed-in user with use_gtt_sync in any role"
     },
     {
       "component": "asset-mirror",
       "boundary": "`asset-mirror`: reachable only at boot; no request reaches it.",
-      "provenance": "inferred",
+      "provenance": "documented",
       "reachability_precondition": "reachable only at boot; no request reaches it"
     }
   ],
@@ -199,7 +199,7 @@
       "source": "app/controllers/gtt_sync_controller.rb publish_location comment"
     },
     {
-      "entry_point": "every-route-with-a-non-json-format-suffix",
+      "entry_point": "every-route-with-a-format-suffix-other-than-json-or",
       "parameter": "browser-session-or-remember-me-cookie",
       "attacker_controllable": "yes",
       "component": "integration-gate",
@@ -330,8 +330,8 @@
       "attacker_controllable": "yes",
       "component": "user-locations",
       "caller_must_enforce": "rate-limit and restrict the instance at the edge",
-      "provenance": "inferred",
-      "source": "open question Q8"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "entry_point": "post-gtt-sync-users-me-location",
@@ -339,8 +339,8 @@
       "attacker_controllable": "yes",
       "component": "user-locations",
       "caller_must_enforce": "treat published locations as claims",
-      "provenance": "inferred",
-      "source": "open question Q10"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "entry_point": "get-gtt-sync-projects-id-user-locations",
@@ -384,8 +384,8 @@
       "attacker_controllable": "yes",
       "component": "read-contract",
       "caller_must_enforce": "escape every text field before rendering",
-      "provenance": "inferred",
-      "source": "open question Q7"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "entry_point": "issue-geometry-from-the-database",
@@ -402,8 +402,8 @@
       "attacker_controllable": "no",
       "component": "read-contract",
       "caller_must_enforce": "set host name and protocol correctly",
-      "provenance": "inferred",
-      "source": "open question Q14"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "entry_point": "assets-folder-and-public-plugin-assets",
@@ -432,7 +432,7 @@
       "**No outbound network requests.** No HTTP client is used; the plugin only answers requests.",
       "**No environment reads.** No `ENV[` access."
     ],
-    "provenance": "inferred"
+    "provenance": "documented"
   },
   "build_variants": [
     {
@@ -520,8 +520,8 @@
       "default": "http in a fresh Redmine",
       "effect": "preserves canonical-origin-not-request-host",
       "discouraged": false,
-      "provenance": "inferred",
-      "source": "open question Q14"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "name": "redmine-authentication-required-setting",
@@ -554,7 +554,7 @@
       "redmine-administrator-operator-and-host",
       "an-oauth-client-the-user-authorized"
     ],
-    "provenance": "inferred"
+    "provenance": "documented"
   },
   "properties_provided": [
     {
@@ -617,7 +617,7 @@
       "property": "oauth-scope-ceiling",
       "violation_symptom": "x-scope-bypass",
       "severity_tier": "security",
-      "conditions": "over OAuth, every gate decision goes through User#allowed_to?, so the token's scopes cap the user's role permissions; on the cross-project branches a token without use_gtt_sync is served an empty result and a token with use_gtt_sync but without view_issues is refused with 403 (app/controllers/gtt_sync_controller.rb:400), and a token without use_gtt_sync cannot move the caller's pin",
+      "conditions": "over OAuth, every gate decision goes through User#allowed_to?, so the token's scopes cap the user's role permissions; on the cross-project branches a token without use_gtt_sync is served an empty result or refused with 403, depending on the Redmine build, and never gets issue data, and a token with use_gtt_sync but without view_issues is refused with 403 (app/controllers/gtt_sync_controller.rb:400), and a token without use_gtt_sync cannot move the caller's pin",
       "provenance": "documented",
       "source": "app/controllers/gtt_sync_controller.rb publish_location comment"
     },
@@ -665,9 +665,17 @@
       "property": "strict-parameter-validation",
       "violation_symptom": "wrong-output",
       "severity_tier": "correctness",
-      "conditions": "malformed ids, since, from, to and user_id values answer 400 instead of being dropped or widened into a larger query; other parameters are never widened, but may answer 404 or an empty result instead (a non-numeric project_id or query_id, or issue_id on the time-entry list), and the integer parsing accepts Ruby's integer literal forms such as 0x10",
+      "conditions": "malformed ids, since, from, to and user_id values answer 400 instead of being dropped or widened into a larger query; other parameters are never widened, but may answer 404 or an empty result instead (a non-numeric project_id or query_id, or issue_id on the time-entry list, which also accepts an array as a list of the caller's own issues), and the integer parsing accepts Ruby's integer literal forms such as 0x10",
       "provenance": "documented",
       "source": "app/controllers/gtt_sync_controller.rb issue_documents comment"
+    },
+    {
+      "property": "parameterized-queries",
+      "violation_symptom": "x-sql-injection",
+      "severity_tier": "security",
+      "conditions": "every query the plugin itself builds binds its values; request parameters reach queries only as hash conditions, find and find_by keys or bound placeholders. The two SQL string fragments, both in ChangeFeed.page (lib/redmine_gtt_sync/change_feed.rb:88, lib/redmine_gtt_sync/change_feed.rb:91), interpolate only Issue.table_name; the cursor values are bound as named placeholders and the settle horizon as a positional one. SQL that Redmine core builds (visibility scopes, Project.allowed_to, IssueQuery#statement from a saved query's filters) is a §1.9 dependency contract, not this property",
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "change-feed-at-least-once",
@@ -737,8 +745,8 @@
       "property": "output-sanitization",
       "reason": "Escaping, sanitizing or normalizing any text field: subjects, descriptions, notes, names, custom values, file names, changeset comments. read-contract, time-entries, user-locations; absence-based",
       "false_friend": false,
-      "provenance": "inferred",
-      "source": "open question Q7"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "response-size-bound",
@@ -751,8 +759,8 @@
       "property": "rate-limiting",
       "reason": "Rate limits or quotas per user, token, route or address, including on the public probe and on location publishing. all families; absence-based",
       "false_friend": false,
-      "provenance": "inferred",
-      "source": "open question Q8"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "deletion-events",
@@ -765,22 +773,22 @@
       "property": "snapshot-consistency",
       "reason": "A consistent snapshot across one bundle, or between the bundle and later feed pages. read-contract; absence-based",
       "false_friend": false,
-      "provenance": "inferred",
-      "source": "open question Q12"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "location-confidentiality-from-dispatchers",
       "reason": "Hiding a member's latest point from holders of view_user_locations. The list includes a point set as a home location in the profile, with last_heard: null. user-locations; stated for published points, absence-based for profile points",
       "false_friend": true,
-      "provenance": "inferred",
-      "source": "open question Q10"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "location-authenticity",
       "reason": "Any proof that a published point is where the person is. The server stores what the client sends. user-locations; absence-based",
       "false_friend": true,
-      "provenance": "inferred",
-      "source": "open question Q10"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "api-key-scope-narrowing",
@@ -807,8 +815,8 @@
       "property": "transport-security",
       "reason": "Confidentiality or integrity of requests and responses. TLS is the operator's. all families; absence-based",
       "false_friend": false,
-      "provenance": "inferred",
-      "source": "open question Q14"
+      "provenance": "documented",
+      "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "timing-side-channels",
@@ -826,7 +834,7 @@
     },
     {
       "property": "format-suffix-session-auth",
-      "reason": "Rejection of non-JSON requests on the contract routes. At the bound commit a route requested with a non-JSON format suffix (such as .html) is authenticated by the browser session, with no token scopes; Redmine's permission checks and its CSRF check on writes still apply. This is not a supported calling path; restricting the routes to JSON is a planned fix, and this entry is removed when it lands. integration-gate; stated, for the bound commit only",
+      "reason": "Rejection of other formats on the contract routes. At the bound commit a route requested with a format suffix other than json or xml (such as .html) is authenticated by the browser session, with no token scopes; Redmine's permission checks and its CSRF check on writes still apply. This is not a supported calling path; restricting the routes to JSON is a planned fix, and this entry is removed when it lands. integration-gate; stated, for the bound commit only",
       "false_friend": true,
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"
@@ -916,6 +924,12 @@
       "why_safe": "Covers user-locations; symptom 'missing-validation'. Exact-match conditions (§1.15): the coordinates passed the shape and range checks before the write, and only the caller's row is written.",
       "cites": "properties_provided[11]",
       "suppression": "the coordinates passed the shape and range checks before the write, and only the caller's row is written"
+    },
+    {
+      "reported_as": "\"string interpolation in a SQL where clause\" in ChangeFeed.page",
+      "why_safe": "Covers read-contract; symptom 'x-sql-injection'. Exact-match conditions (§1.15): the report points at one of the two `where` strings in `ChangeFeed.page`; the interpolated value is `Issue.table_name`, the cursor values are bound as named placeholders and the settle horizon as a positional one.",
+      "cites": "properties_provided[14]",
+      "suppression": "the report points at one of the two where strings in ChangeFeed.page; the interpolated value is Issue.table_name, the cursor values are bound as named placeholders and the settle horizon as a positional one"
     }
   ],
   "dispositions": [
@@ -929,76 +943,5 @@
     "known_non_finding",
     "model_gap"
   ],
-  "open_questions": [
-    {
-      "claim": "Q7: We believe every text field in every response is exactly as untrusted as the user who wrote it, the plugin escapes nothing, and clients must escape before rendering and never use `filename` as a path; error bodies may carry Redmine validation messages. Confirm `output-sanitization` as a stated disclaimer.",
-      "field": "trust_boundaries",
-      "proposed": "yes."
-    },
-    {
-      "claim": "Q8: We believe the plugin sets no rate limits and no cap on bundles or `known_ids`, and leaves limits to the edge in front of Redmine; the batch, feed and time-entry caps are the only bounds. Confirm `rate-limiting` as a stated disclaimer and the edge as the operator's duty.",
-      "field": "entry_points",
-      "proposed": "yes."
-    },
-    {
-      "claim": "Q9: We believe every database access goes through ActiveRecord with bound values, and the one SQL fragment, in the change feed (`lib/redmine_gtt_sync/change_feed.rb:88`), interpolates only `Issue.table_name` and binds the cursor values. Confirm a new security-critical property `parameterized-queries` (symptom `x-sql-injection`, voided by nothing), and a §1.15 entry `change-feed-sql-fragment` for scanner reports of that interpolation. Until then the model claims nothing about SQL injection.",
-      "field": "properties_provided",
-      "proposed": "yes to both."
-    },
-    {
-      "claim": "Q10: We believe holders of `view_user_locations` may see every active member's latest point, including a home location set in the profile (listed with `last_heard: null`), that published points are the client's unverified claim, and that backups and logs outside the plugin are the operator's. Confirm all three as disclaimers, or rule that profile points must not be listed (which would make the worked example in §1.11 `VALID`).",
-      "field": "entry_points",
-      "proposed": "yes to all three."
-    },
-    {
-      "claim": "Q11: We believe the capabilities probe is public on purpose, including the plugin, Redmine, Rails and `redmine_gtt` versions, and that a report about that disclosure is a known non-finding. Confirm, or say whether the versions should move behind authentication.",
-      "field": "properties_not_provided",
-      "proposed": "yes, public on purpose; already licensed by the README."
-    },
-    {
-      "claim": "Q12: We believe per-request work is linear in the number of issues, journals, attachments and custom values in scope, that bundles are not a consistent snapshot, that feed entries may be delayed by clock differences between application servers, and that only super-linear work or a hang on crafted parameters is a bug. Confirm.",
-      "field": "environment",
-      "proposed": "yes."
-    },
-    {
-      "claim": "Q13: We believe PKCE enforcement, token lifetime, refresh, revocation, redirect matching and the consent screen are Redmine core's Doorkeeper configuration, outside this model, and that a plugin that adds external sign-in to Redmine is a separate product. Confirm.",
-      "field": "out_of_scope",
-      "proposed": "yes."
-    },
-    {
-      "claim": "Q14: We believe the operator must serve Redmine over `https` with the protocol and host-name settings matching the public URL, that `http` is unsupported in production, and that an on-path observer is in scope only when that duty is not met. Confirm.",
-      "field": "build_variants",
-      "proposed": "yes."
-    },
-    {
-      "claim": "Q15: We believe Redmine core, Doorkeeper, `redmine_gtt`, RGeo, PostgreSQL with PostGIS and Rails are trusted for the contracts in §1.9, and the plugin calling them wrongly is in-model. Confirm.",
-      "field": "downstream_responsibilities",
-      "proposed": "yes."
-    },
-    {
-      "claim": "Q16: We believe settings outside the repository (branch rules, CI triggers, the organization's security workflows) are operator configuration, not model content; at the modeled commit `main` has no branch protection and no ruleset. Confirm, and say whether a branch rule should be added as an issue.",
-      "field": "lessons note only (no model section)",
-      "proposed": "yes, outside the model; file the branch rule as an issue."
-    },
-    {
-      "claim": "Q17: The comment on `integration_allowed_globally?` says `Project.allowed_to_condition` does not apply OAuth scopes; in Redmine 6.1-stable it does. We believe the model should rely only on the plugin's own `User#allowed_to?` checks, which hold either way, and the comment should be corrected or scoped to the RedMica version it describes. Confirm.",
-      "field": "properties_provided",
-      "proposed": "yes; file the comment fix as an issue."
-    },
-    {
-      "claim": "Q18: We believe the model is bound to commit `7ed1c5b` and re-run at the next release, at a §1.16 trigger, and when a new endpoint lands. Confirm.",
-      "field": "§1.1",
-      "proposed": "yes."
-    },
-    {
-      "claim": "Q19: We believe the triage policy is `strict`, the model may be used for triage before it is accepted (escalation is then a normal outcome), and *accepted* requires zero inferred and zero assumption tags. Confirm.",
-      "field": "§1.1",
-      "proposed": "yes."
-    },
-    {
-      "claim": "Q20: We believe this model covers the server side only, and the QTask client model covers token storage, offline packages and rendering on the user's machine; each names the other in §1.1. Confirm the split.",
-      "field": "out_of_scope",
-      "proposed": "yes."
-    }
-  ]
+  "open_questions": []
 }

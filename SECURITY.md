@@ -9,8 +9,8 @@ The main channel is GitHub's private vulnerability reporting on this
 repository: open the Security tab and choose "Report a vulnerability".
 
 If you cannot use GitHub, send the report by e-mail to
-<support@karida.info> and start the subject with "Security". The mailbox is
-not public, and the maintainer reads security reports there.
+<support@karida.info> and start the subject with "Security". Reports sent
+there are not shared publicly, and the maintainer reads them.
 
 Include the endpoint involved, the plugin version or commit you tested, the
 Redmine version, the roles and permissions of the account you used, and the

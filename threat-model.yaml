@@ -1,14 +1,14 @@
 # threat-model.yaml: derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: redmine_gtt_sync
-prose_version: threat-model.md@sha256:8e8f64ecea48f7199f03cea9ddcc2db09a0c4fca7f4f04ebbb25c863321b6a53
-model_status: under-review
+prose_version: threat-model.md@sha256:98e2c64b1fd3606fd77c8f1dca9cc60dbfc9ca033befa58ad6dede5b20de0bed
+model_status: accepted
 triage_policy: strict
 confidence:
-  documented: 177
-  maintainer: 30
-  inferred: 1
-  assumption: 37
+  documented: 178
+  maintainer: 69
+  inferred: 0
+  assumption: 0
 generation:
   model: Claude Opus 5.5 (claude-opus-5-5)
   effort: session-default
@@ -91,7 +91,7 @@ components:
 host_side_effects:
 - effect: child-processes
   stance: absent
-  components: &id001
+  components:
   - capabilities-probe
   - integration-gate
   - read-contract
@@ -101,29 +101,50 @@ host_side_effects:
   - asset-mirror
   conditions: no system, spawn, exec, backticks, Open3 or IO.popen in the shipped Ruby
   provenance:
-    kind: assumption
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 - effect: x-dynamic-code-loading
   stance: absent
-  components: *id001
+  components:
+  - capabilities-probe
+  - integration-gate
+  - read-contract
+  - time-entries
+  - user-locations
+  - oauth-setup
+  - asset-mirror
   conditions: no eval, instance_eval, class_eval, send or constantize in the shipped Ruby
   provenance:
-    kind: assumption
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 - effect: network-sockets
   stance: absent
-  components: *id001
+  components:
+  - capabilities-probe
+  - integration-gate
+  - read-contract
+  - time-entries
+  - user-locations
+  - oauth-setup
+  - asset-mirror
   conditions: no outbound HTTP client; the plugin only answers requests Redmine routes to it
   provenance:
-    kind: assumption
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 - effect: environment-reads
   stance: absent
-  components: *id001
+  components:
+  - capabilities-probe
+  - integration-gate
+  - read-contract
+  - time-entries
+  - user-locations
+  - oauth-setup
+  - asset-mirror
   conditions: no ENV access
   provenance:
-    kind: assumption
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 - effect: x-database-writes
   stance: present
   components:
@@ -149,8 +170,8 @@ host_side_effects:
   - asset-mirror
   conditions: a warning when a history label lookup fails and when the asset mirror fails
   provenance:
-    kind: assumption
-    question_id: Q3
+    kind: maintainer
+    date: 2026-12
 - effect: global-state
   stance: present
   components:
@@ -188,7 +209,7 @@ entry_points:
     provenance:
       kind: documented
       source: app/controllers/gtt_sync_controller.rb publish_location comment
-- id: every-route-with-a-non-json-format-suffix
+- id: every-route-with-a-format-suffix-other-than-json-or
   component: integration-gate
   parameters:
   - name: browser-session-or-remember-me-cookie
@@ -354,8 +375,8 @@ entry_points:
     obligation_id: rate-limit-at-the-edge
     caller_must_enforce: rate-limit and restrict the instance at the edge
     provenance:
-      kind: assumption
-      question_id: Q8
+      kind: maintainer
+      date: 2026-12
   - name: the-coordinates-themselves-whatever-the-client
     attacker_controllable: true
     control_kinds:
@@ -363,8 +384,8 @@ entry_points:
     obligation_id: treat-locations-as-claims
     caller_must_enforce: treat published locations as claims
     provenance:
-      kind: assumption
-      question_id: Q10
+      kind: maintainer
+      date: 2026-12
 - id: get-gtt-sync-projects-id-user-locations
   component: user-locations
   parameters:
@@ -422,8 +443,8 @@ entry_points:
     obligation_id: escape-every-text-field
     caller_must_enforce: escape every text field before rendering
     provenance:
-      kind: assumption
-      question_id: Q7
+      kind: maintainer
+      date: 2026-12
 - id: issue-geometry-from-the-database
   component: read-contract
   parameters:
@@ -448,8 +469,8 @@ entry_points:
     obligation_id: serve-https-with-correct-origin
     caller_must_enforce: set host name and protocol correctly
     provenance:
-      kind: assumption
-      question_id: Q14
+      kind: maintainer
+      date: 2026-12
 - id: assets-folder-and-public-plugin-assets
   component: asset-mirror
   parameters:
@@ -519,8 +540,8 @@ contract_dimensions:
   conditions: public and unauthenticated; no rate limit of its own
   property_id: rate-limiting
   provenance:
-    kind: assumption
-    question_id: Q8
+    kind: maintainer
+    date: 2026-12
 - component: integration-gate
   dimension: numeric-domain
   status: not-applicable
@@ -577,8 +598,8 @@ contract_dimensions:
   status: not-applicable
   conditions: a fixed number of permission queries per request
   provenance:
-    kind: assumption
-    question_id: Q12
+    kind: maintainer
+    date: 2026-12
 - component: integration-gate
   dimension: x-authorization-delegation
   status: claimed
@@ -631,8 +652,8 @@ contract_dimensions:
   conditions: text fields are serialized as stored; no escaping or sanitization
   property_id: output-sanitization
   provenance:
-    kind: assumption
-    question_id: Q7
+    kind: maintainer
+    date: 2026-12
 - component: read-contract
   dimension: reference-lifecycle
   status: disclaimed
@@ -723,16 +744,16 @@ contract_dimensions:
   status: not-applicable
   conditions: each create is independent
   provenance:
-    kind: assumption
-    question_id: Q12
+    kind: maintainer
+    date: 2026-12
 - component: time-entries
   dimension: resource-complexity
   status: disclaimed
   conditions: no rate limit on creates
   property_id: rate-limiting
   provenance:
-    kind: assumption
-    question_id: Q8
+    kind: maintainer
+    date: 2026-12
 - component: user-locations
   dimension: numeric-domain
   status: claimed
@@ -769,8 +790,8 @@ contract_dimensions:
   conditions: stored coordinates are the client's claim; nothing proves the position
   property_id: location-authenticity
   provenance:
-    kind: assumption
-    question_id: Q10
+    kind: maintainer
+    date: 2026-12
 - component: user-locations
   dimension: reference-lifecycle
   status: claimed
@@ -792,8 +813,8 @@ contract_dimensions:
   conditions: no rate limit on publishing
   property_id: rate-limiting
   provenance:
-    kind: assumption
-    question_id: Q8
+    kind: maintainer
+    date: 2026-12
 - component: user-locations
   dimension: x-authorization-delegation
   status: claimed
@@ -925,8 +946,8 @@ outputs:
   channel: project-and-query-bundles
   taint: same-as-input
   taint_provenance:
-    kind: assumption
-    question_id: Q7
+    kind: maintainer
+    date: 2026-12
   invariants: []
   downstream_must_not_assume:
   - id: project-and-query-bundles-assumptions
@@ -938,8 +959,8 @@ outputs:
   channel: json-ld-issue-document-and-the-batch-form
   taint: same-as-input
   taint_provenance:
-    kind: assumption
-    question_id: Q7
+    kind: maintainer
+    date: 2026-12
   invariants:
   - id: iris-use-configured-origin
     statement: every IRI and link uses the instance's configured origin, never the request host
@@ -963,8 +984,8 @@ outputs:
   channel: per-project-editing-schema
   taint: same-as-input
   taint_provenance:
-    kind: assumption
-    question_id: Q7
+    kind: maintainer
+    date: 2026-12
   invariants: []
   downstream_must_not_assume:
   - id: per-project-editing-schema-assumptions
@@ -976,8 +997,8 @@ outputs:
   channel: change-feed
   taint: same-as-input
   taint_provenance:
-    kind: assumption
-    question_id: Q7
+    kind: maintainer
+    date: 2026-12
   invariants: []
   downstream_must_not_assume:
   - id: change-feed-assumptions
@@ -989,8 +1010,8 @@ outputs:
   channel: time-entry-list-and-create-response
   taint: same-as-input
   taint_provenance:
-    kind: assumption
-    question_id: Q7
+    kind: maintainer
+    date: 2026-12
   invariants: []
   downstream_must_not_assume:
   - id: time-entry-list-and-create-response-assumptions
@@ -1002,8 +1023,8 @@ outputs:
   channel: member-location-list
   taint: same-as-input
   taint_provenance:
-    kind: assumption
-    question_id: Q7
+    kind: maintainer
+    date: 2026-12
   invariants: []
   downstream_must_not_assume:
   - id: member-location-list-assumptions
@@ -1015,8 +1036,8 @@ outputs:
   channel: capabilities-probe
   taint: same-as-input
   taint_provenance:
-    kind: assumption
-    question_id: Q7
+    kind: maintainer
+    date: 2026-12
   invariants:
   - id: only-public-client-ids
     statement: a confidential application's id never appears
@@ -1034,8 +1055,8 @@ outputs:
   channel: connect-page-and-the-downloadable-qgis-config
   taint: same-as-input
   taint_provenance:
-    kind: assumption
-    question_id: Q7
+    kind: maintainer
+    date: 2026-12
   invariants:
   - id: no-client-secret
     statement: no client secret appears in the page or the config
@@ -1053,15 +1074,15 @@ outputs:
   channel: error-bodies
   taint: same-as-input
   taint_provenance:
-    kind: assumption
-    question_id: Q7
+    kind: maintainer
+    date: 2026-12
   invariants: []
   downstream_must_not_assume:
   - id: error-bodies-assumptions
     statement: that error bodies are free of model details
     provenance:
-      kind: assumption
-      question_id: Q7
+      kind: maintainer
+      date: 2026-12
 adversaries:
 - name: unauthenticated-http-client
   scope: in
@@ -1138,8 +1159,8 @@ adversaries:
   - steal-tokens-and-keys
   - read-issue-data
   provenance:
-    kind: assumption
-    question_id: Q14
+    kind: maintainer
+    date: 2026-12
 - name: holder-of-view-user-locations
   scope: out
   capabilities:
@@ -1204,8 +1225,8 @@ dependencies:
   covered_here: false
   violation_disposition: 'OUT-OF-MODEL: dependency-contract'
   provenance:
-    kind: assumption
-    question_id: Q15
+    kind: maintainer
+    date: 2026-12
 - name: redmine-gtt
   relied_on_for: geometry columns on issues, projects and users; the GeoJSON write path
   relied_on_properties:
@@ -1217,8 +1238,8 @@ dependencies:
   covered_here: false
   violation_disposition: 'OUT-OF-MODEL: dependency-contract'
   provenance:
-    kind: assumption
-    question_id: Q15
+    kind: maintainer
+    date: 2026-12
 - name: rgeo
   relied_on_for: serializing stored geometry without crashing or allocating without bound
   relied_on_properties:
@@ -1230,8 +1251,8 @@ dependencies:
   covered_here: false
   violation_disposition: 'OUT-OF-MODEL: dependency-contract'
   provenance:
-    kind: assumption
-    question_id: Q15
+    kind: maintainer
+    date: 2026-12
 - name: postgresql-postgis-activerecord
   relied_on_for: parameter binding, transactional saves, geometry storage
   relied_on_properties:
@@ -1243,8 +1264,8 @@ dependencies:
   covered_here: false
   violation_disposition: 'OUT-OF-MODEL: dependency-contract'
   provenance:
-    kind: assumption
-    question_id: Q15
+    kind: maintainer
+    date: 2026-12
 - name: rails
   relied_on_for: routing, parameter parsing, HTML escaping in views, send_data
   relied_on_properties:
@@ -1256,8 +1277,8 @@ dependencies:
   covered_here: false
   violation_disposition: 'OUT-OF-MODEL: dependency-contract'
   provenance:
-    kind: assumption
-    question_id: Q15
+    kind: maintainer
+    date: 2026-12
 build_policy:
   security_relevant_flags_present: true
   provenance:
@@ -1374,8 +1395,8 @@ build_flags:
   - property_id: canonical-origin-not-request-host
     effect: preserves
   provenance:
-    kind: assumption
-    question_id: Q14
+    kind: maintainer
+    date: 2026-12
   x-note: https required in production; http unsupported in production
 - name: redmine-authentication-required-setting
   default: 'off'
@@ -1484,7 +1505,7 @@ properties_claimed:
   - integration-gate
   - user-locations
   tier: security-critical
-  conditions: over OAuth, every gate decision goes through User#allowed_to?, so the token's scopes cap the user's role permissions; on the cross-project branches a token without use_gtt_sync is served an empty result and a token with use_gtt_sync but without view_issues is refused with 403 (app/controllers/gtt_sync_controller.rb:400), and a token without use_gtt_sync cannot move the caller's pin
+  conditions: over OAuth, every gate decision goes through User#allowed_to?, so the token's scopes cap the user's role permissions; on the cross-project branches a token without use_gtt_sync is served an empty result or refused with 403, depending on the Redmine build, and never gets issue data, and a token with use_gtt_sync but without view_issues is refused with 403 (app/controllers/gtt_sync_controller.rb:400), and a token without use_gtt_sync cannot move the caller's pin
   violation_symptoms:
   - x-scope-bypass
   provenance:
@@ -1553,12 +1574,26 @@ properties_claimed:
   - read-contract
   - time-entries
   tier: correctness-only
-  conditions: malformed ids, since, from, to and user_id values answer 400 instead of being dropped or widened into a larger query; other parameters are never widened, but may answer 404 or an empty result instead (a non-numeric project_id or query_id, or issue_id on the time-entry list), and the integer parsing accepts Ruby's integer literal forms such as 0x10
+  conditions: malformed ids, since, from, to and user_id values answer 400 instead of being dropped or widened into a larger query; other parameters are never widened, but may answer 404 or an empty result instead (a non-numeric project_id or query_id, or issue_id on the time-entry list, which also accepts an array as a list of the caller's own issues), and the integer parsing accepts Ruby's integer literal forms such as 0x10
   violation_symptoms:
   - wrong-output
   provenance:
     kind: documented
     source: app/controllers/gtt_sync_controller.rb issue_documents comment
+- id: parameterized-queries
+  kind: integrity
+  components:
+  - integration-gate
+  - read-contract
+  - time-entries
+  - user-locations
+  tier: security-critical
+  conditions: every query the plugin itself builds binds its values; request parameters reach queries only as hash conditions, find and find_by keys or bound placeholders. The two SQL string fragments, both in ChangeFeed.page (lib/redmine_gtt_sync/change_feed.rb:88, lib/redmine_gtt_sync/change_feed.rb:91), interpolate only Issue.table_name; the cursor values are bound as named placeholders and the settle horizon as a positional one. SQL that Redmine core builds (visibility scopes, Project.allowed_to, IssueQuery#statement from a saved query's filters) is a §1.9 dependency contract, not this property
+  violation_symptoms:
+  - x-sql-injection
+  provenance:
+    kind: maintainer
+    date: 2026-12
 - id: change-feed-at-least-once
   kind: correctness
   components:
@@ -1657,8 +1692,8 @@ properties_disclaimed:
   tier: security-critical
   false_friend: false
   provenance:
-    kind: assumption
-    question_id: Q7
+    kind: maintainer
+    date: 2026-12
 - id: response-size-bound
   components:
   - read-contract
@@ -1681,8 +1716,8 @@ properties_disclaimed:
   tier: security-critical
   false_friend: false
   provenance:
-    kind: assumption
-    question_id: Q8
+    kind: maintainer
+    date: 2026-12
 - id: deletion-events
   components:
   - read-contract
@@ -1699,8 +1734,8 @@ properties_disclaimed:
   tier: correctness-only
   false_friend: false
   provenance:
-    kind: assumption
-    question_id: Q12
+    kind: maintainer
+    date: 2026-12
 - id: location-confidentiality-from-dispatchers
   components:
   - user-locations
@@ -1708,8 +1743,8 @@ properties_disclaimed:
   tier: security-critical
   false_friend: true
   provenance:
-    kind: assumption
-    question_id: Q10
+    kind: maintainer
+    date: 2026-12
 - id: location-authenticity
   components:
   - user-locations
@@ -1717,8 +1752,8 @@ properties_disclaimed:
   tier: security-critical
   false_friend: true
   provenance:
-    kind: assumption
-    question_id: Q10
+    kind: maintainer
+    date: 2026-12
 - id: api-key-scope-narrowing
   components:
   - integration-gate
@@ -1760,8 +1795,8 @@ properties_disclaimed:
   tier: security-critical
   false_friend: false
   provenance:
-    kind: assumption
-    question_id: Q14
+    kind: maintainer
+    date: 2026-12
 - id: timing-side-channels
   components:
   - read-contract
@@ -1784,7 +1819,7 @@ properties_disclaimed:
 - id: format-suffix-session-auth
   components:
   - integration-gate
-  conditions: Rejection of non-JSON requests on the contract routes. At the bound commit a route requested with a non-JSON format suffix (such as .html) is authenticated by the browser session, with no token scopes; Redmine's permission checks and its CSRF check on writes still apply. This is not a supported calling path; restricting the routes to JSON is a planned fix, and this entry is removed when it lands. integration-gate; stated, for the bound commit only
+  conditions: Rejection of other formats on the contract routes. At the bound commit a route requested with a format suffix other than json or xml (such as .html) is authenticated by the browser session, with no token scopes; Redmine's permission checks and its CSRF check on writes still apply. This is not a supported calling path; restricting the routes to JSON is a planned fix, and this entry is removed when it lands. integration-gate; stated, for the bound commit only
   tier: security-critical
   false_friend: true
   provenance:
@@ -1808,8 +1843,8 @@ downstream_responsibilities:
   - transport-security
   - canonical-origin-not-request-host
   provenance:
-    kind: assumption
-    question_id: Q14
+    kind: maintainer
+    date: 2026-12
 - id: grant-permissions-deliberately
   component: integration-gate
   statement: Grant use_gtt_sync deliberately
@@ -1844,8 +1879,8 @@ downstream_responsibilities:
   - rate-limiting
   - response-size-bound
   provenance:
-    kind: assumption
-    question_id: Q8
+    kind: maintainer
+    date: 2026-12
 - id: restrict-administrator-accounts
   component: oauth-setup
   statement: Restrict administrator accounts
@@ -1861,8 +1896,8 @@ downstream_responsibilities:
   enforces:
   - location-no-history
   provenance:
-    kind: assumption
-    question_id: Q10
+    kind: maintainer
+    date: 2026-12
 - id: run-plugin-migrations
   component: user-locations
   statement: Run the plugin's migration
@@ -1877,8 +1912,8 @@ downstream_responsibilities:
   - escape-every-text-field
   - output-sanitization
   provenance:
-    kind: assumption
-    question_id: Q7
+    kind: maintainer
+    date: 2026-12
 - id: treat-editing-contract-as-advice
   component: read-contract
   statement: Treat the editing contract as advice
@@ -1931,8 +1966,8 @@ known_misuses:
   pattern: Rendering issue text from a bundle as HTML without escaping
   safer_alternative: escape every field
   provenance:
-    kind: assumption
-    question_id: Q7
+    kind: maintainer
+    date: 2026-12
 - id: editable-flag-as-permission
   components:
   - read-contract
@@ -1966,8 +2001,8 @@ known_misuses:
   pattern: Serving Redmine over http, or with a host-name setting that differs from the public URL
   safer_alternative: https and a correct host name
   provenance:
-    kind: assumption
-    question_id: Q14
+    kind: maintainer
+    date: 2026-12
 known_non_findings:
 - id: public-capabilities-probe
   symptom: info-leak
@@ -2003,6 +2038,17 @@ known_non_findings:
   provenance:
     kind: documented
     source: lib/redmine_gtt_sync/user_locations.rb publish comment
+- id: change-feed-sql-fragment
+  symptom: x-sql-injection
+  components:
+  - read-contract
+  tool_pattern: '"string interpolation in a SQL where clause" in ChangeFeed.page'
+  conditions: the report points at one of the two where strings in ChangeFeed.page; the interpolated value is Issue.table_name, the cursor values are bound as named placeholders and the settle horizon as a positional one
+  discharged_by:
+  - parameterized-queries
+  provenance:
+    kind: maintainer
+    date: 2026-12
 dispositions:
 - VALID
 - VALID-HARDENING
