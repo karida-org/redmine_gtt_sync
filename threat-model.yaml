@@ -1,0 +1,2008 @@
+# threat-model.yaml: derived index; the prose threat model (threat-model.md) is canonical.
+schema: threat-model-sidecar/v2
+project: redmine_gtt_sync
+prose_version: threat-model.md@sha256:4e7338eae12338a8bae3773c0ada4bbfbf0caf156e4fb155fbacded6eb7fa9c5
+model_status: unratified-draft
+triage_policy: strict
+confidence:
+  documented: 177
+  maintainer: 0
+  inferred: 5
+  assumption: 60
+generation:
+  model: Claude Opus 5.5 (claude-opus-5-5)
+  effort: session-default
+  plugins:
+  - threat-model
+  - threat-model-recon
+  - threat-model-surface
+  - threat-model-interview
+  - threat-model-authoring
+  - threat-model-backtest
+  - threat-model-sidecar
+  - threat-model-geolonia
+components:
+- name: capabilities-probe
+  scope: in
+  reachability_precondition: reachable from any HTTP request, without credentials, even when the instance requires users to sign in (app/controllers/gtt_sync_controller.rb:12)
+  provenance:
+    kind: documented
+    source: README.md, Endpoints
+- name: integration-gate
+  scope: in
+  reachability_precondition: reachable from any authenticated request to a contract endpoint
+  provenance:
+    kind: documented
+    source: README.md, How it works
+- name: read-contract
+  scope: in
+  reachability_precondition: reachable from an authenticated request that passed the gate for at least one project, or from issue content a state author wrote
+  provenance:
+    kind: documented
+    source: README.md, Development
+- name: time-entries
+  scope: in
+  reachability_precondition: reachable from an authenticated request that passed the gate; the create path also needs log_time on the issue
+  provenance:
+    kind: documented
+    source: README.md, Endpoints
+- name: user-locations
+  scope: in
+  reachability_precondition: publishing is reachable from any signed-in user with use_gtt_sync in any role, Non member included; reading needs both use_gtt_sync and view_user_locations on the project
+  provenance:
+    kind: documented
+    source: README.md, Endpoints
+- name: oauth-setup
+  scope: in
+  reachability_precondition: provisioning is reachable only by an administrator; the Connect page by a signed-in user with use_gtt_sync in any role
+  provenance:
+    kind: documented
+    source: README.md, Setup
+- name: asset-mirror
+  scope: in
+  reachability_precondition: reachable only at boot; no request reaches it
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/assets.rb module comment
+- name: redmine-core
+  scope: out
+  reason: 'out of scope per §1.3: Redmine''s REST API for issue, note, attachment and project writes, safe_attributes, lock_version checks, API-key and OAuth authentication, Doorkeeper'
+  provenance:
+    kind: documented
+    source: README.md, How it works
+- name: redmine-gtt
+  scope: out
+  reason: 'out of scope per §1.3: geometry storage, the GeoJSON write path and the base geo API of redmine_gtt'
+  provenance:
+    kind: documented
+    source: README.md, opening paragraph
+- name: clients
+  scope: out
+  reason: 'out of scope per §1.3: QTask, the Georeport mobile app, QGIS, QField'
+  provenance:
+    kind: documented
+    source: README.md, opening paragraph
+- name: tests-and-ci
+  scope: out
+  reason: 'out of scope per §1.3: test/, .github/, .rubocop.yml, .pre-commit-config.yaml, .pinact.yml'
+  provenance:
+    kind: assumption
+    question_id: Q3
+host_side_effects:
+- effect: child-processes
+  stance: absent
+  components: &id001
+  - capabilities-probe
+  - integration-gate
+  - read-contract
+  - time-entries
+  - user-locations
+  - oauth-setup
+  - asset-mirror
+  conditions: no system, spawn, exec, backticks, Open3 or IO.popen in the shipped Ruby
+  provenance:
+    kind: assumption
+    question_id: Q3
+- effect: x-dynamic-code-loading
+  stance: absent
+  components: *id001
+  conditions: no eval, instance_eval, class_eval, send or constantize in the shipped Ruby
+  provenance:
+    kind: assumption
+    question_id: Q3
+- effect: network-sockets
+  stance: absent
+  components: *id001
+  conditions: no outbound HTTP client; the plugin only answers requests Redmine routes to it
+  provenance:
+    kind: assumption
+    question_id: Q3
+- effect: environment-reads
+  stance: absent
+  components: *id001
+  conditions: no ENV access
+  provenance:
+    kind: assumption
+    question_id: Q3
+- effect: x-database-writes
+  stance: present
+  components:
+  - time-entries
+  - user-locations
+  - oauth-setup
+  conditions: time entries via TimeEntry#save; the caller's users.geom and geom_updated_on via update_columns; Doorkeeper applications and plugin settings by administrators; one migration adding users.geom_updated_on
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/user_locations.rb publish comment
+- effect: filesystem
+  stance: present
+  components:
+  - asset-mirror
+  conditions: 'at boot only: link or copy assets/ to public/plugin_assets/redmine_gtt_sync, staging copies next to it'
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/assets.rb copy comment
+- effect: x-logging
+  stance: present
+  components:
+  - read-contract
+  - asset-mirror
+  conditions: a warning when a history label lookup fails and when the asset mirror fails
+  provenance:
+    kind: assumption
+    question_id: Q3
+- effect: global-state
+  stance: present
+  components:
+  - integration-gate
+  - oauth-setup
+  conditions: an application-wide Zeitwerk inflection maps the file name oauth to the constant OAuth
+  provenance:
+    kind: documented
+    source: init.rb inflection comment
+entry_points:
+- id: every-contract-route
+  component: integration-gate
+  parameters:
+  - name: credential-api-key-header-or-parameter
+    attacker_controllable: true
+    control_kinds:
+    - x-identity
+    caller_must_enforce: 'none: integration-gate-enforced'
+    provenance:
+      kind: documented
+      source: README.md, How it works
+  - name: http-basic-credentials-user-name-and
+    attacker_controllable: true
+    control_kinds:
+    - x-identity
+    caller_must_enforce: 'none: integration-gate-enforced'
+    provenance:
+      kind: assumption
+      question_id: Q6
+  - name: oauth-token-scopes-attached-by-redmine
+    attacker_controllable: true
+    control_kinds:
+    - x-identity
+    caller_must_enforce: 'none: oauth-scope-ceiling'
+    provenance:
+      kind: documented
+      source: app/controllers/gtt_sync_controller.rb publish_location comment
+- id: every-route-with-a-non-json-format-suffix
+  component: integration-gate
+  parameters:
+  - name: browser-session-or-remember-me-cookie
+    attacker_controllable: true
+    control_kinds:
+    - x-identity
+    caller_must_enforce: 'none: integration-gate-enforced'
+    provenance:
+      kind: assumption
+      question_id: Q6
+- id: get-gtt-sync-capabilities
+  component: capabilities-probe
+  parameters:
+  - name: request-line-and-headers-nothing-is
+    attacker_controllable: true
+    control_kinds:
+    - data
+    - rate
+    obligation_id: rate-limit-at-the-edge
+    caller_must_enforce: rate-limit and restrict the instance at the edge
+    provenance:
+      kind: documented
+      source: README.md, Endpoints
+- id: get-gtt-sync-projects-id-bundle
+  component: read-contract
+  parameters:
+  - name: id-a-project-identifier-or-numeric
+    attacker_controllable: true
+    control_kinds:
+    - data
+    - resource-name
+    caller_must_enforce: 'none: no-existence-leak'
+    provenance:
+      kind: documented
+      source: app/controllers/gtt_sync_controller.rb find_visible_project comment
+- id: project-bundle-and-get-gtt-sync-bundle
+  component: read-contract
+  parameters:
+  - name: query-id-resolved-inside-issuequery-visible
+    attacker_controllable: true
+    control_kinds:
+    - data
+    - resource-name
+    caller_must_enforce: 'none: subproject-gate-on-query-results'
+    provenance:
+      kind: documented
+      source: app/controllers/gtt_sync_controller.rb project_bundle comment
+  - name: the-number-of-issues-in-scope
+    attacker_controllable: true
+    control_kinds:
+    - size
+    obligation_id: rate-limit-at-the-edge
+    caller_must_enforce: rate-limit and restrict the instance at the edge
+    provenance:
+      kind: documented
+      source: README.md, Endpoints
+- id: get-gtt-sync-issues-id
+  component: read-contract
+  parameters:
+  - name: id-resolved-inside-issue-visible-hidden
+    attacker_controllable: true
+    control_kinds:
+    - data
+    - resource-name
+    caller_must_enforce: 'none: no-existence-leak'
+    provenance:
+      kind: documented
+      source: README.md, Endpoints
+- id: get-gtt-sync-issues
+  component: read-contract
+  parameters:
+  - name: ids-comma-separated-positive-integers-at
+    attacker_controllable: true
+    control_kinds:
+    - data
+    - size
+    caller_must_enforce: 'none: request-caps'
+    provenance:
+      kind: documented
+      source: app/controllers/gtt_sync_controller.rb issue_documents comment
+- id: get-gtt-sync-projects-id-schema
+  component: read-contract
+  parameters:
+  - name: id-as-for-the-bundle
+    attacker_controllable: true
+    control_kinds:
+    - data
+    - resource-name
+    caller_must_enforce: 'none: no-existence-leak'
+    provenance:
+      kind: documented
+      source: README.md, Endpoints
+- id: get-gtt-sync-changes
+  component: read-contract
+  parameters:
+  - name: since-a-feed-token-or-an
+    attacker_controllable: true
+    control_kinds:
+    - data
+    - serialized-state
+    caller_must_enforce: 'none: strict-parameter-validation'
+    provenance:
+      kind: documented
+      source: lib/redmine_gtt_sync/change_feed.rb parse_cursor comment
+  - name: project-id-and-known-ids-known
+    attacker_controllable: true
+    control_kinds:
+    - data
+    - size
+    obligation_id: rate-limit-at-the-edge
+    caller_must_enforce: rate-limit and restrict the instance at the edge
+    provenance:
+      kind: documented
+      source: app/controllers/gtt_sync_controller.rb changes comment
+- id: get-gtt-sync-time-entries
+  component: time-entries
+  parameters:
+  - name: user-id-other-than-me-or
+    attacker_controllable: true
+    control_kinds:
+    - data
+    - x-identity
+    caller_must_enforce: 'none: own-data-writes-and-reads'
+    provenance:
+      kind: documented
+      source: README.md, Endpoints
+  - name: from-to-as-iso-dates-malformed
+    attacker_controllable: true
+    control_kinds:
+    - data
+    caller_must_enforce: 'none: strict-parameter-validation'
+    provenance:
+      kind: documented
+      source: app/controllers/gtt_sync_controller.rb parse_iso_date comment
+- id: post-gtt-sync-issues-id-time-entries
+  component: time-entries
+  parameters:
+  - name: id-inside-issue-visible-body-attributes
+    attacker_controllable: true
+    control_kinds:
+    - data
+    - x-identity
+    caller_must_enforce: 'none: own-data-writes-and-reads'
+    provenance:
+      kind: documented
+      source: app/controllers/gtt_sync_controller.rb create_time_entry comment
+- id: post-gtt-sync-users-me-location
+  component: user-locations
+  parameters:
+  - name: location-or-geojson-a-geojson-point
+    attacker_controllable: true
+    control_kinds:
+    - data
+    - serialized-state
+    caller_must_enforce: 'none: location-input-validated'
+    provenance:
+      kind: documented
+      source: lib/redmine_gtt_sync/user_locations.rb publish comment
+  - name: publish-rate-every-request-overwrites-the
+    attacker_controllable: true
+    control_kinds:
+    - rate
+    obligation_id: rate-limit-at-the-edge
+    caller_must_enforce: rate-limit and restrict the instance at the edge
+    provenance:
+      kind: assumption
+      question_id: Q8
+  - name: the-coordinates-themselves-whatever-the-client
+    attacker_controllable: true
+    control_kinds:
+    - data
+    obligation_id: treat-locations-as-claims
+    caller_must_enforce: treat published locations as claims
+    provenance:
+      kind: assumption
+      question_id: Q10
+- id: get-gtt-sync-projects-id-user-locations
+  component: user-locations
+  parameters:
+  - name: id-inside-project-visible-view-user
+    attacker_controllable: true
+    control_kinds:
+    - data
+    - resource-name
+    caller_must_enforce: 'none: integration-gate-enforced'
+    provenance:
+      kind: documented
+      source: app/controllers/gtt_sync_controller.rb user_locations comment
+- id: get-gtt-sync-connect-and-get-gtt-sync-connect-qgis
+  component: oauth-setup
+  parameters:
+  - name: a-browser-session-of-a-logged
+    attacker_controllable: true
+    control_kinds:
+    - data
+    caller_must_enforce: 'none: integration-gate-enforced'
+    provenance:
+      kind: documented
+      source: app/controllers/gtt_sync_connect_controller.rb class comment
+- id: post-gtt-sync-oauth-application-and-post-gtt-sync-mobile
+  component: oauth-setup
+  parameters:
+  - name: an-administrator-s-browser-session-csrf
+    attacker_controllable: false
+    control_kinds:
+    - data
+    caller_must_enforce: 'none: provisioning-admin-only'
+    provenance:
+      kind: documented
+      source: config/routes.rb provisioning comment
+- id: plugin-settings-form
+  component: oauth-setup
+  parameters:
+  - name: the-two-advertised-application-uids-saved
+    attacker_controllable: false
+    control_kinds:
+    - data
+    - resource-name
+    obligation_id: restrict-administrator-accounts
+    caller_must_enforce: restrict administrator accounts
+    provenance:
+      kind: documented
+      source: app/views/settings/_redmine_gtt_sync.html.erb eligibility comment
+- id: issue-content-from-the-database
+  component: read-contract
+  parameters:
+  - name: subject-description-notes-custom-field-values
+    attacker_controllable: true
+    control_kinds:
+    - data
+    obligation_id: escape-every-text-field
+    caller_must_enforce: escape every text field before rendering
+    provenance:
+      kind: assumption
+      question_id: Q7
+- id: issue-geometry-from-the-database
+  component: read-contract
+  parameters:
+  - name: geometry-written-through-redmine-gtt-serialized
+    attacker_controllable: true
+    control_kinds:
+    - data
+    - size
+    obligation_id: keep-dependencies-current
+    caller_must_enforce: keep Redmine, redmine_gtt and RGeo up to date
+    provenance:
+      kind: documented
+      source: lib/redmine_gtt_sync/geometry.rb module comment
+- id: redmine-settings-roles-workflows-oauth-applications
+  component: read-contract
+  parameters:
+  - name: configuration-read-on-every-request
+    attacker_controllable: false
+    control_kinds:
+    - data
+    - resource-name
+    obligation_id: serve-https-with-correct-origin
+    caller_must_enforce: set host name and protocol correctly
+    provenance:
+      kind: assumption
+      question_id: Q14
+- id: assets-folder-and-public-plugin-assets
+  component: asset-mirror
+  parameters:
+  - name: paths-derived-from-the-plugin-location
+    attacker_controllable: false
+    control_kinds:
+    - resource-name
+    caller_must_enforce: 'none: asset-mirror-best-effort'
+    provenance:
+      kind: documented
+      source: lib/redmine_gtt_sync/assets.rb module comment
+contract_dimensions:
+- component: capabilities-probe
+  dimension: numeric-domain
+  status: not-applicable
+  conditions: no numeric input
+  provenance:
+    kind: documented
+    source: README.md, Endpoints
+- component: capabilities-probe
+  dimension: failure-atomicity
+  status: not-applicable
+  conditions: read-only
+  provenance:
+    kind: documented
+    source: README.md, Endpoints
+- component: capabilities-probe
+  dimension: recursive-cyclic-topology
+  status: not-applicable
+  conditions: fixed, flat payload
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/capabilities.rb module comment
+- component: capabilities-probe
+  dimension: callback-execution
+  status: not-applicable
+  conditions: no caller-supplied code
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/capabilities.rb module comment
+- component: capabilities-probe
+  dimension: serialization-reconstruction
+  status: claimed
+  conditions: only public application uids, their redirect URIs and granted scopes are serialized; never a secret
+  property_id: only-public-clients-advertised
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/capabilities.rb advertised_oauth_client_id comment
+- component: capabilities-probe
+  dimension: reference-lifecycle
+  status: claimed
+  conditions: a stored uid that no longer resolves to a public application advertises nothing
+  property_id: only-public-clients-advertised
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/capabilities.rb advertised_oauth_client_id comment
+- component: capabilities-probe
+  dimension: concurrency-reentrancy
+  status: not-applicable
+  conditions: stateless; reads settings per request
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/capabilities.rb module comment
+- component: capabilities-probe
+  dimension: resource-complexity
+  status: disclaimed
+  conditions: public and unauthenticated; no rate limit of its own
+  property_id: rate-limiting
+  provenance:
+    kind: assumption
+    question_id: Q8
+- component: integration-gate
+  dimension: numeric-domain
+  status: not-applicable
+  conditions: permission checks only
+  provenance:
+    kind: documented
+    source: README.md, How it works
+- component: integration-gate
+  dimension: failure-atomicity
+  status: claimed
+  conditions: a refused gate renders 403 or 404 before any data is read for the response
+  property_id: integration-gate-enforced
+  provenance:
+    kind: documented
+    source: app/controllers/gtt_sync_controller.rb integration_allowed? comment
+- component: integration-gate
+  dimension: recursive-cyclic-topology
+  status: not-applicable
+  conditions: project trees are handled by Redmine's own scopes
+  provenance:
+    kind: documented
+    source: app/controllers/gtt_sync_controller.rb project_bundle comment
+- component: integration-gate
+  dimension: callback-execution
+  status: not-applicable
+  conditions: no caller-supplied code
+  provenance:
+    kind: documented
+    source: README.md, How it works
+- component: integration-gate
+  dimension: serialization-reconstruction
+  status: not-applicable
+  conditions: no serialized state
+  provenance:
+    kind: documented
+    source: README.md, How it works
+- component: integration-gate
+  dimension: reference-lifecycle
+  status: claimed
+  conditions: project ids are recomputed per request, so a revoked membership takes effect on the next request
+  property_id: integration-gate-enforced
+  provenance:
+    kind: documented
+    source: app/controllers/gtt_sync_controller.rb gtt_sync_project_ids comment
+- component: integration-gate
+  dimension: concurrency-reentrancy
+  status: not-applicable
+  conditions: no shared mutable state
+  provenance:
+    kind: documented
+    source: app/controllers/gtt_sync_controller.rb gtt_sync_project_ids comment
+- component: integration-gate
+  dimension: resource-complexity
+  status: not-applicable
+  conditions: a fixed number of permission queries per request
+  provenance:
+    kind: assumption
+    question_id: Q12
+- component: integration-gate
+  dimension: x-authorization-delegation
+  status: claimed
+  conditions: every allow or deny decision is a call into Redmine's own permission methods
+  property_id: runs-as-authenticated-user
+  provenance:
+    kind: documented
+    source: README.md, How it works
+- component: integration-gate
+  dimension: x-oauth-scope-narrowing
+  status: claimed
+  conditions: the gate passes through User#allowed_to?, which intersects token scopes; voided by a token that carries admin
+  property_id: oauth-scope-ceiling
+  provenance:
+    kind: documented
+    source: app/controllers/gtt_sync_controller.rb publish_location comment
+- component: read-contract
+  dimension: numeric-domain
+  status: claimed
+  conditions: batch at most 100 ids; feed page 200; ids must be positive integers
+  property_id: request-caps
+  provenance:
+    kind: documented
+    source: app/controllers/gtt_sync_controller.rb ISSUE_DOCUMENTS_LIMIT comment, lib/redmine_gtt_sync/change_feed.rb PAGE_LIMIT comment
+- component: read-contract
+  dimension: failure-atomicity
+  status: not-applicable
+  conditions: read-only
+  provenance:
+    kind: documented
+    source: README.md, Endpoints
+- component: read-contract
+  dimension: recursive-cyclic-topology
+  status: claimed
+  conditions: relations and parent links are emitted as references by id, never followed; a cycle cannot recurse
+  property_id: per-section-visibility
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/issue_document.rb parent_reference comment
+- component: read-contract
+  dimension: callback-execution
+  status: not-applicable
+  conditions: no caller-supplied code
+  provenance:
+    kind: documented
+    source: README.md, Development
+- component: read-contract
+  dimension: serialization-reconstruction
+  status: disclaimed
+  conditions: text fields are serialized as stored; no escaping or sanitization
+  property_id: output-sanitization
+  provenance:
+    kind: assumption
+    question_id: Q7
+- component: read-contract
+  dimension: reference-lifecycle
+  status: disclaimed
+  conditions: a bundle and the lock_version it carries are a snapshot; the feed carries no deletions
+  property_id: deletion-events
+  provenance:
+    kind: documented
+    source: README.md, Endpoints
+- component: read-contract
+  dimension: concurrency-reentrancy
+  status: claimed
+  conditions: the change feed never loses a change under concurrent writes, at the cost of at-least-once delivery
+  property_id: change-feed-at-least-once
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/change_feed.rb module comment
+- component: read-contract
+  dimension: resource-complexity
+  status: disclaimed
+  conditions: bundles and known_ids are not capped or paged
+  property_id: response-size-bound
+  provenance:
+    kind: documented
+    source: README.md, Endpoints
+- component: read-contract
+  dimension: x-authorization-delegation
+  status: claimed
+  conditions: every section is filtered by Redmine's own visibility rule for the acting user
+  property_id: per-section-visibility
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/issue_document.rb module comment
+- component: read-contract
+  dimension: x-existence-disclosure
+  status: claimed
+  conditions: hidden ids are omitted or answered like missing ones
+  property_id: no-existence-leak
+  provenance:
+    kind: documented
+    source: README.md, Endpoints
+- component: time-entries
+  dimension: numeric-domain
+  status: claimed
+  conditions: list capped at 200 entries; totals over the whole filtered range; dates must be ISO 8601
+  property_id: request-caps
+  provenance:
+    kind: documented
+    source: app/controllers/gtt_sync_controller.rb TIME_ENTRIES_LIMIT comment
+- component: time-entries
+  dimension: failure-atomicity
+  status: claimed
+  conditions: a create is one save; a validation failure writes nothing
+  property_id: own-data-writes-and-reads
+  provenance:
+    kind: documented
+    source: app/controllers/gtt_sync_controller.rb create_time_entry comment
+- component: time-entries
+  dimension: recursive-cyclic-topology
+  status: not-applicable
+  conditions: flat records
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/time_entries.rb module comment
+- component: time-entries
+  dimension: callback-execution
+  status: not-applicable
+  conditions: no caller-supplied code
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/time_entries.rb module comment
+- component: time-entries
+  dimension: serialization-reconstruction
+  status: claimed
+  conditions: the issue subject is emitted only when the reader may see the issue
+  property_id: per-section-visibility
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/time_entries.rb entry_hash comment
+- component: time-entries
+  dimension: reference-lifecycle
+  status: not-applicable
+  conditions: no handles
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/time_entries.rb module comment
+- component: time-entries
+  dimension: concurrency-reentrancy
+  status: not-applicable
+  conditions: each create is independent
+  provenance:
+    kind: assumption
+    question_id: Q12
+- component: time-entries
+  dimension: resource-complexity
+  status: disclaimed
+  conditions: no rate limit on creates
+  property_id: rate-limiting
+  provenance:
+    kind: assumption
+    question_id: Q8
+- component: user-locations
+  dimension: numeric-domain
+  status: claimed
+  conditions: longitude in [-180, 180], latitude in [-90, 90], numeric only
+  property_id: location-input-validated
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/user_locations.rb publish comment
+- component: user-locations
+  dimension: failure-atomicity
+  status: claimed
+  conditions: a rejected payload writes nothing; an accepted one overwrites point and timestamp together
+  property_id: location-input-validated
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/user_locations.rb publish comment
+- component: user-locations
+  dimension: recursive-cyclic-topology
+  status: not-applicable
+  conditions: one Point, optionally inside one Feature
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/user_locations.rb extract_point comment
+- component: user-locations
+  dimension: callback-execution
+  status: not-applicable
+  conditions: no caller-supplied code
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/user_locations.rb module comment
+- component: user-locations
+  dimension: serialization-reconstruction
+  status: disclaimed
+  conditions: stored coordinates are the client's claim; nothing proves the position
+  property_id: location-authenticity
+  provenance:
+    kind: assumption
+    question_id: Q10
+- component: user-locations
+  dimension: reference-lifecycle
+  status: claimed
+  conditions: only the latest point is kept; no history
+  property_id: location-no-history
+  provenance:
+    kind: documented
+    source: README.md, Endpoints
+- component: user-locations
+  dimension: concurrency-reentrancy
+  status: not-applicable
+  conditions: last write wins on one row
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/user_locations.rb module comment
+- component: user-locations
+  dimension: resource-complexity
+  status: disclaimed
+  conditions: no rate limit on publishing
+  property_id: rate-limiting
+  provenance:
+    kind: assumption
+    question_id: Q8
+- component: user-locations
+  dimension: x-authorization-delegation
+  status: claimed
+  conditions: publishing writes only the caller's row; reading needs view_user_locations
+  property_id: own-data-writes-and-reads
+  provenance:
+    kind: documented
+    source: app/controllers/gtt_sync_controller.rb publish_location comment
+- component: oauth-setup
+  dimension: numeric-domain
+  status: not-applicable
+  conditions: no numeric input
+  provenance:
+    kind: documented
+    source: app/controllers/gtt_sync_settings_controller.rb class comment
+- component: oauth-setup
+  dimension: failure-atomicity
+  status: claimed
+  conditions: provisioning saves the application, then selects it; a failure shows an error and leaves the settings unchanged, though the application may already be saved when only the settings write fails (app/controllers/gtt_sync_settings_controller.rb:35)
+  property_id: provisioning-admin-only
+  provenance:
+    kind: inferred
+    question_id: Q3
+- component: oauth-setup
+  dimension: recursive-cyclic-topology
+  status: not-applicable
+  conditions: flat records
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/oauth.rb module comment
+- component: oauth-setup
+  dimension: callback-execution
+  status: not-applicable
+  conditions: no caller-supplied code
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/oauth.rb module comment
+- component: oauth-setup
+  dimension: serialization-reconstruction
+  status: claimed
+  conditions: the downloadable QGIS config carries no client secret and only the scopes the application grants
+  property_id: only-public-clients-advertised
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/oauth.rb qgis_oauth2_config comment
+- component: oauth-setup
+  dimension: reference-lifecycle
+  status: disclaimed
+  conditions: the set-up button reconciles the managed application back to the plugin defaults, including its redirect list
+  property_id: reconcile-preserves-custom-settings
+  provenance:
+    kind: documented
+    source: README.md, Setup
+- component: oauth-setup
+  dimension: concurrency-reentrancy
+  status: not-applicable
+  conditions: administrator action, idempotent
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/oauth.rb ensure_qtask_application comment
+- component: oauth-setup
+  dimension: resource-complexity
+  status: not-applicable
+  conditions: constant work
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/oauth.rb module comment
+- component: asset-mirror
+  dimension: numeric-domain
+  status: not-applicable
+  conditions: no numeric input
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/assets.rb module comment
+- component: asset-mirror
+  dimension: failure-atomicity
+  status: claimed
+  conditions: copies are staged and swapped in; any failure is logged and never stops the boot
+  property_id: asset-mirror-best-effort
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/assets.rb copy comment
+- component: asset-mirror
+  dimension: recursive-cyclic-topology
+  status: not-applicable
+  conditions: the shipped assets/ folder
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/assets.rb module comment
+- component: asset-mirror
+  dimension: callback-execution
+  status: not-applicable
+  conditions: no callbacks
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/assets.rb module comment
+- component: asset-mirror
+  dimension: serialization-reconstruction
+  status: not-applicable
+  conditions: files are copied as they are
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/assets.rb module comment
+- component: asset-mirror
+  dimension: reference-lifecycle
+  status: claimed
+  conditions: a symlink is refreshed only when it points elsewhere
+  property_id: asset-mirror-best-effort
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/assets.rb refresh_symlink comment
+- component: asset-mirror
+  dimension: concurrency-reentrancy
+  status: claimed
+  conditions: concurrent boots stage into distinct random directories; a lost race heals on the next boot
+  property_id: asset-mirror-best-effort
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/assets.rb copy comment
+- component: asset-mirror
+  dimension: resource-complexity
+  status: not-applicable
+  conditions: proportional to the shipped assets
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/assets.rb module comment
+outputs:
+- component: read-contract
+  channel: project-and-query-bundles
+  taint: same-as-input
+  taint_provenance:
+    kind: assumption
+    question_id: Q7
+  invariants: []
+  downstream_must_not_assume:
+  - id: project-and-query-bundles-assumptions
+    statement: 'that text fields are safe for HTML, Markdown or SQL; that the set is a consistent snapshot; that editable: true guarantees a write will succeed'
+    provenance:
+      kind: documented
+      source: lib/redmine_gtt_sync/project_bundle.rb summary comment
+- component: read-contract
+  channel: json-ld-issue-document-and-the-batch-form
+  taint: same-as-input
+  taint_provenance:
+    kind: assumption
+    question_id: Q7
+  invariants:
+  - id: iris-use-configured-origin
+    statement: every IRI and link uses the instance's configured origin, never the request host
+    property_id: canonical-origin-not-request-host
+    provenance:
+      kind: documented
+      source: lib/redmine_gtt_sync/issue_document.rb editable comment
+  - id: hidden-issues-never-appear
+    statement: a hidden issue never appears, not even as an error that differs from a missing one
+    property_id: no-existence-leak
+    provenance:
+      kind: documented
+      source: lib/redmine_gtt_sync/issue_document.rb editable comment
+  downstream_must_not_assume:
+  - id: json-ld-issue-document-and-the-batch-form-assumptions
+    statement: that the @id IRIs resolve from the client's network; that filename is safe as a local path; that editable is an authorization decision
+    provenance:
+      kind: documented
+      source: lib/redmine_gtt_sync/issue_document.rb editable comment
+- component: read-contract
+  channel: per-project-editing-schema
+  taint: same-as-input
+  taint_provenance:
+    kind: assumption
+    question_id: Q7
+  invariants: []
+  downstream_must_not_assume:
+  - id: per-project-editing-schema-assumptions
+    statement: that writable covers every tracker and status; that the schema authorizes anything
+    provenance:
+      kind: documented
+      source: lib/redmine_gtt_sync/project_schema.rb writable_and_references comment
+- component: read-contract
+  channel: change-feed
+  taint: same-as-input
+  taint_provenance:
+    kind: assumption
+    question_id: Q7
+  invariants: []
+  downstream_must_not_assume:
+  - id: change-feed-assumptions
+    statement: exactly-once delivery; deletion events; ordering across feeds of different users
+    provenance:
+      kind: documented
+      source: lib/redmine_gtt_sync/change_feed.rb module comment
+- component: time-entries
+  channel: time-entry-list-and-create-response
+  taint: same-as-input
+  taint_provenance:
+    kind: assumption
+    question_id: Q7
+  invariants: []
+  downstream_must_not_assume:
+  - id: time-entry-list-and-create-response-assumptions
+    statement: that totals cover entries the role may not see
+    provenance:
+      kind: documented
+      source: lib/redmine_gtt_sync/time_entries.rb entry_hash comment
+- component: user-locations
+  channel: member-location-list
+  taint: same-as-input
+  taint_provenance:
+    kind: assumption
+    question_id: Q7
+  invariants: []
+  downstream_must_not_assume:
+  - id: member-location-list-assumptions
+    statement: 'that a point is a verified position; that last_heard: null means the person never shared a location'
+    provenance:
+      kind: documented
+      source: lib/redmine_gtt_sync/user_locations.rb location_hash comment
+- component: capabilities-probe
+  channel: capabilities-probe
+  taint: same-as-input
+  taint_provenance:
+    kind: assumption
+    question_id: Q7
+  invariants:
+  - id: only-public-client-ids
+    statement: a confidential application's id never appears
+    property_id: only-public-clients-advertised
+    provenance:
+      kind: documented
+      source: lib/redmine_gtt_sync/capabilities.rb report comment
+  downstream_must_not_assume:
+  - id: capabilities-probe-assumptions
+    statement: that it is confidential; that a feature flag authorizes anything
+    provenance:
+      kind: documented
+      source: lib/redmine_gtt_sync/capabilities.rb report comment
+- component: oauth-setup
+  channel: connect-page-and-the-downloadable-qgis-config
+  taint: same-as-input
+  taint_provenance:
+    kind: assumption
+    question_id: Q7
+  invariants:
+  - id: no-client-secret
+    statement: no client secret appears in the page or the config
+    property_id: only-public-clients-advertised
+    provenance:
+      kind: documented
+      source: lib/redmine_gtt_sync/oauth.rb qgis_oauth2_config comment
+  downstream_must_not_assume:
+  - id: connect-page-and-the-downloadable-qgis-config-assumptions
+    statement: that the client id is a credential
+    provenance:
+      kind: documented
+      source: lib/redmine_gtt_sync/oauth.rb qgis_oauth2_config comment
+- component: read-contract
+  channel: error-bodies
+  taint: same-as-input
+  taint_provenance:
+    kind: assumption
+    question_id: Q7
+  invariants: []
+  downstream_must_not_assume:
+  - id: error-bodies-assumptions
+    statement: that error bodies are free of model details
+    provenance:
+      kind: assumption
+      question_id: Q7
+adversaries:
+- name: unauthenticated-http-client
+  scope: in
+  capabilities:
+  - any-request-to-any-route
+  - reads-the-capabilities-probe
+  excluded_capabilities:
+  - holds-no-credential
+  - cannot-pass-the-gate-unless-an-administrator
+  goals:
+  - reconnaissance
+  - denial-of-service
+  provenance:
+    kind: documented
+    source: README.md, Endpoints
+- name: authenticated-user-without-integration-access
+  scope: in
+  capabilities:
+  - valid-api-key-or-token
+  - any-request
+  excluded_capabilities:
+  - none-beyond-redmine-s-own-grants
+  goals:
+  - read-issue-data-through-the-sync-api
+  provenance:
+    kind: documented
+    source: README.md, How it works
+- name: integration-user
+  scope: in
+  capabilities:
+  - all-contract-endpoints-for-their-projects
+  - crafted-ids-query-ids-cursors-dates-and
+  - large-scopes
+  excluded_capabilities:
+  - cannot-act-as-another-user
+  - cannot-change-roles-or-settings
+  goals:
+  - read-other-projects-private-issues-private-notes
+  - write-for-someone-else
+  - exhaust-the-server
+  provenance:
+    kind: documented
+    source: README.md, How it works
+- name: holder-of-a-narrow-scoped-oauth
+  scope: in
+  capabilities:
+  - the-user-s-roles-intersected-with-the
+  excluded_capabilities:
+  - cannot-widen-scopes
+  - cannot-use-admin-unless-the-application-grants
+  goals:
+  - exceed-the-scopes-for-example-read-issues
+  provenance:
+    kind: documented
+    source: app/controllers/gtt_sync_controller.rb publish_location comment
+- name: state-author
+  scope: in
+  capabilities:
+  - choose-subjects-descriptions-notes-custom-values-file
+  excluded_capabilities:
+  - cannot-call-the-sync-api-through-this
+  goals:
+  - attack-sync-clients-through-the-text-and
+  provenance:
+    kind: assumption
+    question_id: Q1
+- name: on-path-network-observer
+  scope: in
+  capabilities:
+  - read-and-modify-traffic-when-the-instance
+  excluded_capabilities:
+  - cannot-break-tls-when-the-operator-serves
+  goals:
+  - steal-tokens-and-keys
+  - read-issue-data
+  provenance:
+    kind: assumption
+    question_id: Q14
+- name: holder-of-view-user-locations
+  scope: out
+  capabilities:
+  - reads-members-latest-points-by-design
+  excluded_capabilities: []
+  goals: []
+  provenance:
+    kind: documented
+    source: README.md, Setup
+- name: redmine-administrator-operator-and-host
+  scope: out
+  capabilities:
+  - control-settings-roles-oauth-applications-the-database
+  - core-lets-an-administrator-act-as-another
+  excluded_capabilities: []
+  goals: []
+  provenance:
+    kind: assumption
+    question_id: Q1
+- name: an-oauth-client-the-user-authorized
+  scope: out
+  capabilities:
+  - holds-the-user-s-token-by-the
+  excluded_capabilities: []
+  goals: []
+  provenance:
+    kind: assumption
+    question_id: Q1
+dependency_policy:
+  zero_runtime_dependencies: false
+  provenance:
+    kind: documented
+    source: README.md, Requirements
+dependencies:
+- name: redmine-core
+  relied_on_for: API-key and OAuth authentication; visibility scopes; User#allowed_to? with token scopes; safe_attribute_names, new_statuses_allowed_to, visible_custom_field_values, Journal#visible_details, Attachment#visible?; CSRF protection on browser forms
+  relied_on_properties:
+  - authentication
+  - visibility-scopes
+  - scope-aware-allowed-to
+  - safe-attributes
+  - workflow-rules
+  - csrf-protection
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: documented
+    source: README.md, How it works
+- name: doorkeeper
+  relied_on_for: token issuance, PKCE, redirect URI matching, scope allowlists on applications
+  relied_on_properties:
+  - token-issuance
+  - pkce
+  - redirect-uri-matching
+  - application-scope-allowlist
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: assumption
+    question_id: Q15
+- name: redmine-gtt
+  relied_on_for: geometry columns on issues, projects and users; the GeoJSON write path
+  relied_on_properties:
+  - geometry-storage
+  - geojson-write-validation
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: assumption
+    question_id: Q15
+- name: rgeo
+  relied_on_for: serializing stored geometry without crashing or allocating without bound
+  relied_on_properties:
+  - geometry-encoding-safety
+  - bounded-allocation
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: assumption
+    question_id: Q15
+- name: postgresql-postgis-activerecord
+  relied_on_for: parameter binding, transactional saves, geometry storage
+  relied_on_properties:
+  - parameter-binding
+  - transactional-save
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: assumption
+    question_id: Q15
+- name: rails
+  relied_on_for: routing, parameter parsing, HTML escaping in views, send_data
+  relied_on_properties:
+  - parameter-parsing
+  - html-escaping
+  caller_obligations_acknowledged: []
+  adversary_capabilities_forwarded: []
+  outputs_consumed: []
+  covered_here: false
+  violation_disposition: 'OUT-OF-MODEL: dependency-contract'
+  provenance:
+    kind: assumption
+    question_id: Q15
+build_policy:
+  security_relevant_flags_present: true
+  provenance:
+    kind: documented
+    source: README.md, Setup
+build_flags:
+- name: redmine-setting-enable-rest-web-service
+  default: off in a fresh Redmine
+  security_relevant: true
+  maintainer_stance: supported
+  affects_properties:
+  - property_id: integration-gate-enforced
+    effect: preserves
+  provenance:
+    kind: inferred
+    question_id: Q2
+  x-note: required for API-key and OAuth authentication
+- name: gtt-sync-project-module
+  default: off per project
+  security_relevant: true
+  maintainer_stance: supported
+  affects_properties:
+  - property_id: integration-gate-enforced
+    effect: preserves
+  provenance:
+    kind: documented
+    source: README.md, Setup
+- name: use-gtt-sync-permission
+  default: not granted
+  security_relevant: true
+  maintainer_stance: supported
+  affects_properties:
+  - property_id: integration-gate-enforced
+    effect: narrows
+  provenance:
+    kind: documented
+    source: init.rb project_module comment
+  x-note: may be granted to Non member and Anonymous for public integration
+- name: view-user-locations-permission
+  default: not granted
+  security_relevant: true
+  maintainer_stance: supported
+  affects_properties:
+  - property_id: integration-gate-enforced
+    effect: preserves
+  provenance:
+    kind: documented
+    source: README.md, Setup
+  x-note: for dispatcher-like member roles
+- name: view-user-locations-granted-to-non-member-or-anonymous
+  default: not granted
+  security_relevant: true
+  maintainer_stance: unsupported
+  affects_properties:
+  - property_id: integration-gate-enforced
+    effect: voids
+  provenance:
+    kind: assumption
+    question_id: Q2
+- name: advertised-desktop-and-mobile-oauth-applications-oauth-application-uid-oauth-mobile-application
+  default: 'empty: no client id advertised'
+  security_relevant: true
+  maintainer_stance: supported
+  affects_properties:
+  - property_id: only-public-clients-advertised
+    effect: preserves
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/capabilities.rb advertised_oauth_client_id comment
+- name: scope-allowlist-of-a-managed-oauth-application
+  default: the plugin's SCOPES list (lib/redmine_gtt_sync/oauth.rb:40)
+  security_relevant: true
+  maintainer_stance: supported
+  affects_properties:
+  - property_id: oauth-scope-ceiling
+    effect: narrows
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/oauth.rb scope_status comment
+- name: the-admin-scope-added-to-a-managed-application
+  default: not present
+  security_relevant: true
+  maintainer_stance: unsupported
+  affects_properties:
+  - property_id: oauth-scope-ceiling
+    effect: voids
+  provenance:
+    kind: assumption
+    question_id: Q6
+- name: extra-redirect-uris-on-a-managed-application
+  default: the plugin's loopback or custom-scheme URI
+  security_relevant: false
+  maintainer_stance: supported
+  affects_properties: []
+  provenance:
+    kind: documented
+    source: README.md, Setup
+- name: api-key-authentication
+  default: allowed on every endpoint
+  security_relevant: true
+  maintainer_stance: supported
+  affects_properties:
+  - property_id: oauth-scope-ceiling
+    effect: voids
+  provenance:
+    kind: documented
+    source: README.md, Setup
+  x-note: no scope narrowing for API keys; OAuth recommended
+- name: redmine-protocol-setting
+  default: http in a fresh Redmine
+  security_relevant: true
+  maintainer_stance: supported
+  affects_properties:
+  - property_id: canonical-origin-not-request-host
+    effect: preserves
+  provenance:
+    kind: assumption
+    question_id: Q14
+  x-note: https required in production; http unsupported in production
+- name: redmine-authentication-required-setting
+  default: 'off'
+  security_relevant: false
+  maintainer_stance: supported
+  affects_properties: []
+  provenance:
+    kind: documented
+    source: app/controllers/gtt_sync_controller.rb class comment
+- name: redmine-text-formatting-setting
+  default: instance choice
+  security_relevant: false
+  maintainer_stance: supported
+  affects_properties: []
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/capabilities.rb formatting_info comment
+properties_claimed:
+- id: runs-as-authenticated-user
+  kind: integrity
+  components:
+  - integration-gate
+  - read-contract
+  - time-entries
+  - user-locations
+  tier: security-critical
+  conditions: every contract endpoint resolves data as the authenticated user, through Redmine's own visibility scopes and safe attributes, and passes that user explicitly to every shaping module; the plugin never reads or writes with elevated rights
+  violation_symptoms:
+  - x-privilege-escalation
+  provenance:
+    kind: documented
+    source: README.md, How it works
+- id: integration-gate-enforced
+  kind: authentication
+  components:
+  - integration-gate
+  tier: security-critical
+  conditions: every project-scoped route requires use_gtt_sync on a project with the gtt_sync module enabled; reading locations requires use_gtt_sync and view_user_locations on the project; publishing a location and the Connect page require a signed-in user whose roles hold use_gtt_sync globally, which the built-in Non member role satisfies when it holds the permission and which does not check that any project has the module enabled (app/controllers/gtt_sync_controller.rb:309); the two provisioning routes require an administrator instead (provisioning-admin-only); the capabilities probe is public
+  violation_symptoms:
+  - x-auth-bypass
+  provenance:
+    kind: documented
+    source: README.md, Setup
+- id: issue-data-needs-view-issues
+  kind: confidentiality
+  components:
+  - integration-gate
+  - read-contract
+  - time-entries
+  tier: security-critical
+  conditions: every endpoint that returns issue data also requires view_issues on the project, answering 403 otherwise (app/controllers/gtt_sync_controller.rb:456); the cross-project branches intersect the project set with it
+  violation_symptoms:
+  - info-leak
+  provenance:
+    kind: documented
+    source: app/controllers/gtt_sync_controller.rb integration_allowed? comment
+- id: no-existence-leak
+  kind: confidentiality
+  components:
+  - read-contract
+  - user-locations
+  tier: security-critical
+  conditions: 'an issue or project the user may not see answers exactly like a missing one: 404 for a single id, omission from a batch, and 404 for a hidden project on every project-scoped route'
+  violation_symptoms:
+  - info-leak
+  provenance:
+    kind: documented
+    source: README.md, Endpoints; app/controllers/gtt_sync_controller.rb find_visible_project comment
+- id: subproject-gate-on-query-results
+  kind: confidentiality
+  components:
+  - read-contract
+  tier: security-critical
+  conditions: issues that a saved query or a project with subprojects brings in are kept only when their own project passes use_gtt_sync (app/controllers/gtt_sync_controller.rb:414)
+  violation_symptoms:
+  - x-auth-bypass
+  provenance:
+    kind: documented
+    source: app/controllers/gtt_sync_controller.rb project_bundle comment
+- id: private-notes-filtered
+  kind: confidentiality
+  components:
+  - read-contract
+  tier: security-critical
+  conditions: a private note appears only for a reader with view_private_notes on the project or for its own author (lib/redmine_gtt_sync/issue_document.rb:156), matching Redmine core
+  violation_symptoms:
+  - info-leak
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/issue_document.rb journals comment
+- id: per-section-visibility
+  kind: confidentiality
+  components:
+  - read-contract
+  - time-entries
+  tier: security-critical
+  conditions: 'every section of a document is filtered for the acting user by Redmine''s own rule: journal details by visible_details, relations by the other issue''s visibility (lib/redmine_gtt_sync/issue_document.rb:281), changesets by view_changesets, attachments by Attachment#visible? (lib/redmine_gtt_sync/issue_document.rb:314), custom fields by visible_custom_field_values, history labels only by record name and only for visible projects (lib/redmine_gtt_sync/issue_document.rb:260), and a time entry''s issue subject only for a visible issue'
+  violation_symptoms:
+  - info-leak
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/issue_document.rb module comment
+- id: oauth-scope-ceiling
+  kind: authentication
+  components:
+  - integration-gate
+  - user-locations
+  tier: security-critical
+  conditions: over OAuth, every gate decision goes through User#allowed_to?, so the token's scopes cap the user's role permissions; on the cross-project branches a token without use_gtt_sync is served an empty result and a token with use_gtt_sync but without view_issues is refused with 403 (app/controllers/gtt_sync_controller.rb:400), and a token without use_gtt_sync cannot move the caller's pin
+  violation_symptoms:
+  - x-scope-bypass
+  provenance:
+    kind: documented
+    source: app/controllers/gtt_sync_controller.rb publish_location comment
+- id: own-data-writes-and-reads
+  kind: integrity
+  components:
+  - time-entries
+  - user-locations
+  tier: security-critical
+  conditions: a created time entry always has the caller as author and user, and the issue and project of the path, whatever the body says (app/controllers/gtt_sync_controller.rb:278); the time-entry list returns only the caller's entries; a published location always lands on the caller's own row, with no id in the path
+  violation_symptoms:
+  - x-impersonation
+  provenance:
+    kind: documented
+    source: README.md, Endpoints
+- id: time-log-gated-by-core
+  kind: integrity
+  components:
+  - time-entries
+  tier: security-critical
+  conditions: a create needs Issue#time_loggable? for the caller, which checks log_time and the closed-issue setting (app/controllers/gtt_sync_controller.rb:260), and assigns only Redmine's safe attributes
+  violation_symptoms:
+  - x-auth-bypass
+  provenance:
+    kind: documented
+    source: app/controllers/gtt_sync_controller.rb create_time_entry comment
+- id: location-no-history
+  kind: confidentiality
+  components:
+  - user-locations
+  tier: security-critical
+  conditions: only the latest point and its timestamp are stored; each publish overwrites them, so no movement history is kept by the plugin
+  violation_symptoms:
+  - x-location-history-retained
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/user_locations.rb module comment
+- id: location-input-validated
+  kind: correctness
+  components:
+  - user-locations
+  tier: correctness-only
+  conditions: only a GeoJSON Point, or a Feature wrapping one, with numeric coordinates in range is stored; anything else answers 422 and writes nothing (lib/redmine_gtt_sync/user_locations.rb:68)
+  violation_symptoms:
+  - wrong-output
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/user_locations.rb publish comment
+- id: request-caps
+  kind: resource-bound
+  components:
+  - read-contract
+  - time-entries
+  tier: security-critical
+  conditions: 'the issue batch accepts at most 100 raw tokens (app/controllers/gtt_sync_controller.rb:70), the change feed returns at most 200 entries per page (lib/redmine_gtt_sync/change_feed.rb:24), and the time-entry list at most 200 entries. Threshold: those three numbers per request; they count entries, not bytes, and the size of each issue document grows with its journals, attachments and custom values (§1.12 response-size-bound)'
+  violation_symptoms:
+  - unbounded-allocation
+  provenance:
+    kind: documented
+    source: app/controllers/gtt_sync_controller.rb ISSUE_DOCUMENTS_LIMIT comment
+- id: strict-parameter-validation
+  kind: correctness
+  components:
+  - read-contract
+  - time-entries
+  tier: correctness-only
+  conditions: malformed ids, since, from, to and user_id values answer 400 instead of being dropped or widened into a larger query; other parameters are never widened, but may answer 404 or an empty result instead (a non-numeric project_id or query_id, or issue_id on the time-entry list), and the integer parsing accepts Ruby's integer literal forms such as 0x10
+  violation_symptoms:
+  - wrong-output
+  provenance:
+    kind: documented
+    source: app/controllers/gtt_sync_controller.rb issue_documents comment
+- id: change-feed-at-least-once
+  kind: correctness
+  components:
+  - read-contract
+  tier: correctness-only
+  conditions: 'following next_since until more is false never skips a change: the cursor is an (updated_on, id) pair compared strictly, and rows younger than ten seconds are held back (lib/redmine_gtt_sync/change_feed.rb:29). Entries may repeat'
+  violation_symptoms:
+  - wrong-output
+  provenance:
+    kind: documented
+    source: README.md, Endpoints
+- id: canonical-origin-not-request-host
+  kind: integrity
+  components:
+  - read-contract
+  - capabilities-probe
+  - oauth-setup
+  tier: security-critical
+  conditions: every IRI, attachment link, diff link and advertised OAuth endpoint is built from Redmine's protocol and host-name settings (lib/redmine_gtt_sync.rb:12), never from the request's Host header, so a forged header cannot redirect a client's sign-in
+  violation_symptoms:
+  - x-host-header-injection
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync.rb canonical_base_url comment
+- id: only-public-clients-advertised
+  kind: confidentiality
+  components:
+  - capabilities-probe
+  - oauth-setup
+  tier: security-critical
+  conditions: the probe, the Connect page and the downloadable config name only non-confidential OAuth applications (lib/redmine_gtt_sync/capabilities.rb:109) and never a client secret; a stored uid that no longer resolves to a public application advertises nothing
+  violation_symptoms:
+  - info-leak
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/capabilities.rb advertised_oauth_client_id comment
+- id: provisioning-admin-only
+  kind: authentication
+  components:
+  - oauth-setup
+  tier: security-critical
+  conditions: creating or reconciling an OAuth application requires an administrator (app/controllers/gtt_sync_settings_controller.rb:7) and a CSRF-protected POST; it only ever writes public applications and never touches a confidential application of the same name
+  violation_symptoms:
+  - x-auth-bypass
+  - x-csrf
+  provenance:
+    kind: documented
+    source: config/routes.rb provisioning comment
+- id: editing-contract-delegated
+  kind: correctness
+  components:
+  - read-contract
+  tier: correctness-only
+  conditions: the editable, writable, status_transitions, can_* and can_edit_project values come from Redmine's own methods for the acting user, and the role-permission matrix tests pin them to what Redmine enforces
+  violation_symptoms:
+  - wrong-output
+  provenance:
+    kind: documented
+    source: README.md, Endpoints
+- id: asset-mirror-best-effort
+  kind: availability
+  components:
+  - asset-mirror
+  tier: correctness-only
+  conditions: the mirror writes only under public/plugin_assets (the redmine_gtt_sync folder and a staging folder next to it, creating public/plugin_assets if missing), at paths derived from the plugin location and the Redmine root, and a failure is logged and never stops the boot (lib/redmine_gtt_sync/assets.rb:37)
+  violation_symptoms:
+  - crash
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/assets.rb mirror comment
+properties_disclaimed:
+- id: write-authorization
+  components:
+  - read-contract
+  conditions: 'Any authorization of issue, note, attachment, geometry or boundary writes. Redmine core decides; the plugin only advertises what it would decide. read-contract; stated: the server still enforces everything on write'
+  tier: security-critical
+  false_friend: true
+  provenance:
+    kind: documented
+    source: README.md, Endpoints
+- id: write-conflict-detection
+  components:
+  - read-contract
+  conditions: Detection of conflicting writes. The plugin advertises lock_version; Redmine core rejects a stale write. read-contract; stated
+  tier: correctness-only
+  false_friend: true
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/capabilities.rb geometry_only_patch comment
+- id: output-sanitization
+  components:
+  - read-contract
+  - time-entries
+  - user-locations
+  conditions: 'Escaping, sanitizing or normalizing any text field: subjects, descriptions, notes, names, custom values, file names, changeset comments. read-contract, time-entries, user-locations; absence-based'
+  tier: security-critical
+  false_friend: false
+  provenance:
+    kind: assumption
+    question_id: Q7
+- id: response-size-bound
+  components:
+  - read-contract
+  conditions: 'A cap or paging on the project and query bundles and on known_ids, and any bound on the size of one issue document, which grows with its journals, attachments and custom values. read-contract; stated for bundles: a paged bundle is planned and gated on evidence; absence-based for document size'
+  tier: security-critical
+  false_friend: false
+  provenance:
+    kind: documented
+    source: README.md, Endpoints
+- id: rate-limiting
+  components:
+  - capabilities-probe
+  - integration-gate
+  - read-contract
+  - time-entries
+  - user-locations
+  - oauth-setup
+  - asset-mirror
+  conditions: Rate limits or quotas per user, token, route or address, including on the public probe and on location publishing. all families; absence-based
+  tier: security-critical
+  false_friend: false
+  provenance:
+    kind: assumption
+    question_id: Q8
+- id: deletion-events
+  components:
+  - read-contract
+  conditions: Deletion events in the change feed. Clients reconcile with known_ids. read-contract; stated
+  tier: correctness-only
+  false_friend: false
+  provenance:
+    kind: documented
+    source: README.md, Endpoints
+- id: snapshot-consistency
+  components:
+  - read-contract
+  conditions: A consistent snapshot across one bundle, or between the bundle and later feed pages. read-contract; absence-based
+  tier: correctness-only
+  false_friend: false
+  provenance:
+    kind: assumption
+    question_id: Q12
+- id: location-confidentiality-from-dispatchers
+  components:
+  - user-locations
+  conditions: 'Hiding a member''s latest point from holders of view_user_locations. The list includes a point set as a home location in the profile, with last_heard: null. user-locations; stated for published points, absence-based for profile points'
+  tier: security-critical
+  false_friend: true
+  provenance:
+    kind: assumption
+    question_id: Q10
+- id: location-authenticity
+  components:
+  - user-locations
+  conditions: Any proof that a published point is where the person is. The server stores what the client sends. user-locations; absence-based
+  tier: security-critical
+  false_friend: true
+  provenance:
+    kind: assumption
+    question_id: Q10
+- id: api-key-scope-narrowing
+  components:
+  - integration-gate
+  conditions: 'Scope narrowing for API keys, HTTP Basic and session requests. These carry the user''s full role permissions on every endpoint. integration-gate; stated: OAuth is recommended because tokens carry least-privilege scopes'
+  tier: security-critical
+  false_friend: false
+  provenance:
+    kind: documented
+    source: README.md, Setup
+- id: public-client-authentication
+  components:
+  - oauth-setup
+  - capabilities-probe
+  conditions: Authentication of the client application. The managed applications are public PKCE clients with no secret; anyone can start a sign-in with the advertised client id. oauth-setup, capabilities-probe; stated
+  tier: security-critical
+  false_friend: true
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/oauth.rb advertisement comment
+- id: capabilities-confidentiality
+  components:
+  - capabilities-probe
+  conditions: 'Confidentiality of the probe: versions, feature flags, text formatting, OAuth endpoints, public client ids, redirect URIs and scopes. capabilities-probe; stated: a public feature-detection probe'
+  tier: correctness-only
+  false_friend: false
+  provenance:
+    kind: documented
+    source: README.md, Endpoints; lib/redmine_gtt_sync/capabilities.rb report comment
+- id: transport-security
+  components:
+  - capabilities-probe
+  - integration-gate
+  - read-contract
+  - time-entries
+  - user-locations
+  - oauth-setup
+  - asset-mirror
+  conditions: Confidentiality or integrity of requests and responses. TLS is the operator's. all families; absence-based
+  tier: security-critical
+  false_friend: false
+  provenance:
+    kind: assumption
+    question_id: Q14
+- id: timing-side-channels
+  components:
+  - read-contract
+  conditions: Equal response time for hidden and missing records. read-contract; absence-based
+  tier: correctness-only
+  false_friend: false
+  provenance:
+    kind: inferred
+    question_id: Q4
+- id: reconcile-preserves-custom-settings
+  components:
+  - oauth-setup
+  conditions: Keeping an administrator's custom redirect URIs or narrowed scopes on a managed application across a click on the set-up button. oauth-setup; stated
+  tier: correctness-only
+  false_friend: false
+  provenance:
+    kind: documented
+    source: README.md, Setup
+downstream_responsibilities:
+- id: serve-https-with-correct-origin
+  component: integration-gate
+  statement: Turn on the REST web service and serve Redmine over https only
+  enforces:
+  - serve-https-with-correct-origin
+  - transport-security
+  - canonical-origin-not-request-host
+  provenance:
+    kind: assumption
+    question_id: Q14
+- id: grant-permissions-deliberately
+  component: integration-gate
+  statement: Grant use_gtt_sync deliberately
+  enforces:
+  - integration-gate-enforced
+  - location-confidentiality-from-dispatchers
+  provenance:
+    kind: documented
+    source: README.md, Setup
+- id: prefer-oauth-least-privilege
+  component: integration-gate
+  statement: Prefer OAuth over API keys
+  enforces:
+  - oauth-scope-ceiling
+  - api-key-scope-narrowing
+  provenance:
+    kind: documented
+    source: README.md, Setup
+- id: reapply-custom-oauth-settings
+  component: oauth-setup
+  statement: Re-apply custom redirect URIs or scope changes
+  enforces:
+  - reconcile-preserves-custom-settings
+  provenance:
+    kind: documented
+    source: README.md, Setup
+- id: rate-limit-at-the-edge
+  component: read-contract
+  statement: Rate-limit and restrict the instance at the edge
+  enforces:
+  - rate-limit-at-the-edge
+  - rate-limiting
+  - response-size-bound
+  provenance:
+    kind: assumption
+    question_id: Q8
+- id: restrict-administrator-accounts
+  component: oauth-setup
+  statement: Restrict administrator accounts
+  enforces:
+  - restrict-administrator-accounts
+  - provisioning-admin-only
+  provenance:
+    kind: assumption
+    question_id: Q1
+- id: protect-location-data-outside-the-plugin
+  component: user-locations
+  statement: Treat database backups and access logs as location data
+  enforces:
+  - location-no-history
+  provenance:
+    kind: assumption
+    question_id: Q10
+- id: run-plugin-migrations
+  component: user-locations
+  statement: Run the plugin's migration
+  enforces: []
+  provenance:
+    kind: documented
+    source: README.md, Installation
+- id: escape-every-text-field
+  component: read-contract
+  statement: Escape every text field
+  enforces:
+  - escape-every-text-field
+  - output-sanitization
+  provenance:
+    kind: assumption
+    question_id: Q7
+- id: treat-editing-contract-as-advice
+  component: read-contract
+  statement: Treat the editing contract as advice
+  enforces:
+  - write-authorization
+  - write-conflict-detection
+  - editing-contract-delegated
+  provenance:
+    kind: documented
+    source: README.md, Endpoints
+- id: apply-feed-idempotently
+  component: read-contract
+  statement: Apply feed entries idempotently by issue id
+  enforces:
+  - change-feed-at-least-once
+  - deletion-events
+  provenance:
+    kind: documented
+    source: README.md, Endpoints
+- id: request-advertised-scopes-with-pkce
+  component: oauth-setup
+  statement: Request only the scopes the probe advertises
+  enforces:
+  - public-client-authentication
+  - oauth-scope-ceiling
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/oauth.rb scope_status comment
+- id: treat-locations-as-claims
+  component: user-locations
+  statement: Publish a location only with the user's consent
+  enforces:
+  - treat-locations-as-claims
+  - location-authenticity
+  provenance:
+    kind: documented
+    source: README.md, Setup
+known_misuses:
+- id: view-user-locations-for-non-members
+  components:
+  - user-locations
+  pattern: Granting view_user_locations to Non member or Anonymous on a public project
+  safer_alternative: a member role for dispatchers
+  provenance:
+    kind: assumption
+    question_id: Q2
+- id: rendering-unescaped-issue-text
+  components:
+  - read-contract
+  pattern: Rendering issue text from a bundle as HTML without escaping
+  safer_alternative: escape every field
+  provenance:
+    kind: assumption
+    question_id: Q7
+- id: editable-flag-as-permission
+  components:
+  - read-contract
+  pattern: 'Treating editable: true as permission to skip error handling'
+  safer_alternative: handle every refusal
+  provenance:
+    kind: documented
+    source: README.md, Endpoints
+- id: api-keys-for-third-party-clients
+  components:
+  - integration-gate
+  pattern: Using API keys for third-party clients
+  safer_alternative: OAuth with the advertised scopes
+  provenance:
+    kind: documented
+    source: README.md, Setup
+- id: admin-scope-on-managed-application
+  components:
+  - oauth-setup
+  - integration-gate
+  pattern: Adding the admin scope to a managed application
+  safer_alternative: keep the plugin's scope list
+  provenance:
+    kind: assumption
+    question_id: Q6
+- id: http-or-wrong-host-name
+  components:
+  - read-contract
+  - capabilities-probe
+  - oauth-setup
+  pattern: Serving Redmine over http, or with a host-name setting that differs from the public URL
+  safer_alternative: https and a correct host name
+  provenance:
+    kind: assumption
+    question_id: Q14
+known_non_findings:
+- id: public-capabilities-probe
+  symptom: info-leak
+  components:
+  - capabilities-probe
+  tool_pattern: '"unauthenticated endpoint discloses Redmine, Rails and plugin versions" or "sign-in requirement skipped" against GET /gtt_sync/capabilities'
+  conditions: the endpoint is the probe and the report shows no issue, project or user data in the response
+  discharged_by:
+  - capabilities-confidentiality
+  provenance:
+    kind: documented
+    source: README.md, Endpoints; lib/redmine_gtt_sync/capabilities.rb report comment
+- id: public-oauth-client-id
+  symptom: credential-leak
+  components:
+  - capabilities-probe
+  - oauth-setup
+  tool_pattern: '"OAuth client id exposed" on the probe, the Connect page or the downloaded QGIS config'
+  conditions: the id belongs to a public application and the report shows no client secret or token
+  discharged_by:
+  - public-client-authentication
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/oauth.rb advertisement comment
+- id: location-update-columns
+  symptom: missing-validation
+  components:
+  - user-locations
+  tool_pattern: '"update_columns skips model validations" in publish'
+  conditions: the coordinates passed the shape and range checks before the write, and only the caller's row is written
+  discharged_by:
+  - location-input-validated
+  provenance:
+    kind: documented
+    source: lib/redmine_gtt_sync/user_locations.rb publish comment
+dispositions:
+- VALID
+- VALID-HARDENING
+- 'OUT-OF-MODEL: trusted-input'
+- 'OUT-OF-MODEL: adversary-not-in-scope'
+- 'OUT-OF-MODEL: unsupported-component'
+- 'OUT-OF-MODEL: non-default-build'
+- 'OUT-OF-MODEL: dependency-contract'
+- 'BY-DESIGN: property-disclaimed'
+- KNOWN-NON-FINDING
+- MODEL-GAP
+disposition_precedence:
+- KNOWN-NON-FINDING
+- 'OUT-OF-MODEL: unsupported-component'
+- 'OUT-OF-MODEL: non-default-build'
+- 'OUT-OF-MODEL: dependency-contract'
+- 'OUT-OF-MODEL: trusted-input'
+- 'OUT-OF-MODEL: adversary-not-in-scope'
+- 'BY-DESIGN: property-disclaimed'
+- VALID
+- VALID-HARDENING
+- MODEL-GAP
