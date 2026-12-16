@@ -4,7 +4,7 @@
   "commit": "7ed1c5b04f3be5b67e33bf0fe16d8dfe3443b026",
   "date": "2026-12-16",
   "scope_subpath": null,
-  "description": "The plugin runs inside one Redmine process, next to `redmine_gtt`, on Redmine 6.1 or higher (RedMica-based builds included) with PostgreSQL and PostGIS. It is the server-side contract that external clients use to read and write GTT geometry; it builds on `redmine_gtt` and never duplicates its geometry storage or base geo API. Every endpoint runs as the authenticated user, through Redmine's own visibility scopes and safe attributes; the plugin is a query optimizer and response shaper, never a privileged path.",
+  "description": "The plugin runs inside one Redmine process, next to `redmine_gtt`, on Redmine 6.1 or higher (RedMica-based builds included) with PostgreSQL and PostGIS. It is the server-side contract that external clients use to read and write GTT geometry; it builds on `redmine_gtt` and never duplicates its geometry storage or base geo API. Every contract endpoint runs as the acting Redmine user (the authenticated user, or the anonymous user where the operator allows it), through Redmine's own visibility scopes and safe attributes, and the capabilities probe is public; the plugin is a query optimizer and response shaper, never a privileged path.",
   "confidence": {
     "documented": 249,
     "inferred": 0
@@ -24,7 +24,7 @@
       "name": "integration-gate",
       "entry_points": [
         "every-contract-route",
-        "every-route-with-a-format-suffix-other-than-json-or"
+        "every-route-with-a-format-suffix-other-than-json-or-xml"
       ],
       "touches": [
         "global_state"
@@ -76,8 +76,8 @@
     {
       "name": "oauth-setup",
       "entry_points": [
-        "get-gtt-sync-connect-and-get-gtt-sync-connect-qgis",
-        "post-gtt-sync-oauth-application-and-post-gtt-sync-mobile",
+        "get-gtt-sync-connect-and-get-gtt-sync-connect-qgis-config",
+        "post-gtt-sync-oauth-application-and-post-gtt-sync-mobile-oauth-application",
         "plugin-settings-form"
       ],
       "touches": [
@@ -199,7 +199,7 @@
       "source": "app/controllers/gtt_sync_controller.rb publish_location comment"
     },
     {
-      "entry_point": "every-route-with-a-format-suffix-other-than-json-or",
+      "entry_point": "every-route-with-a-format-suffix-other-than-json-or-xml",
       "parameter": "browser-session-or-remember-me-cookie",
       "attacker_controllable": "yes",
       "component": "integration-gate",
@@ -352,7 +352,7 @@
       "source": "app/controllers/gtt_sync_controller.rb user_locations comment"
     },
     {
-      "entry_point": "get-gtt-sync-connect-and-get-gtt-sync-connect-qgis",
+      "entry_point": "get-gtt-sync-connect-and-get-gtt-sync-connect-qgis-config",
       "parameter": "a-browser-session-of-a-logged",
       "attacker_controllable": "yes",
       "component": "oauth-setup",
@@ -361,7 +361,7 @@
       "source": "app/controllers/gtt_sync_connect_controller.rb class comment"
     },
     {
-      "entry_point": "post-gtt-sync-oauth-application-and-post-gtt-sync-mobile",
+      "entry_point": "post-gtt-sync-oauth-application-and-post-gtt-sync-mobile-oauth-application",
       "parameter": "an-administrator-s-browser-session-csrf",
       "attacker_controllable": "no",
       "component": "oauth-setup",
@@ -561,7 +561,7 @@
       "property": "runs-as-authenticated-user",
       "violation_symptom": "x-privilege-escalation",
       "severity_tier": "security",
-      "conditions": "every contract endpoint resolves data as the authenticated user, through Redmine's own visibility scopes and safe attributes, and passes that user explicitly to every shaping module; the plugin never reads or writes with elevated rights. Voided by: nothing in configuration. Search: grep -rn \"User.current\" lib finds no use inside the shaping modules except as a default argument of TimeEntries",
+      "conditions": "every contract endpoint resolves data as the acting Redmine user (the authenticated user, or the anonymous user where §1.4 allows it), through Redmine's own visibility scopes and safe attributes, and passes that user explicitly to every shaping module; the plugin never reads or writes with elevated rights. Voided by: nothing in configuration. Search: grep -rn \"User.current\" lib finds no use inside the shaping modules except as a default argument of TimeEntries",
       "provenance": "documented",
       "source": "README.md, How it works"
     },
@@ -577,7 +577,7 @@
       "property": "issue-data-needs-view-issues",
       "violation_symptom": "info-leak",
       "severity_tier": "security",
-      "conditions": "every endpoint that returns issue data also requires view_issues on the project, answering 403 otherwise (app/controllers/gtt_sync_controller.rb:456); the cross-project branches intersect the project set with it",
+      "conditions": "every endpoint that returns issue data also requires view_issues: a request scoped to one project answers 403 without it (app/controllers/gtt_sync_controller.rb:456), and the cross-project branches answer 200 with every project that lacks it left out of the project set",
       "provenance": "documented",
       "source": "app/controllers/gtt_sync_controller.rb integration_allowed? comment"
     },
@@ -649,7 +649,7 @@
       "property": "location-input-validated",
       "violation_symptom": "wrong-output",
       "severity_tier": "correctness",
-      "conditions": "only a GeoJSON Point, or a Feature wrapping one, with numeric coordinates in range is stored; anything else answers 422 and writes nothing (lib/redmine_gtt_sync/user_locations.rb:68)",
+      "conditions": "only a GeoJSON Point, or a Feature wrapping one, with coordinates that are numbers or numeric strings (converted to floats before the range check, lib/redmine_gtt_sync/user_locations.rb:107) and in range is stored; anything else answers 422 and writes nothing (lib/redmine_gtt_sync/user_locations.rb:68)",
       "provenance": "documented",
       "source": "lib/redmine_gtt_sync/user_locations.rb publish comment"
     },
@@ -681,7 +681,7 @@
       "property": "change-feed-at-least-once",
       "violation_symptom": "wrong-output",
       "severity_tier": "correctness",
-      "conditions": "following next_since until more is false never skips a change: the cursor is an (updated_on, id) pair compared strictly, and rows younger than ten seconds are held back (lib/redmine_gtt_sync/change_feed.rb:29). Entries may repeat. Voided by: a commit that takes longer than the settle delay, or a clock difference between application servers larger than it",
+      "conditions": "following next_since until more is false never skips a change whose write commits within the ten-second settle delay of its updated_on stamp; a write that commits later can be missed, because the delay lowers that chance but cannot rule it out: the cursor is an (updated_on, id) pair compared strictly, and rows younger than ten seconds are held back (lib/redmine_gtt_sync/change_feed.rb:29). Entries may repeat. Voided by: a commit that takes longer than the settle delay, or a clock difference between application servers larger than it",
       "provenance": "documented",
       "source": "README.md, Endpoints"
     },
@@ -721,7 +721,7 @@
       "property": "asset-mirror-best-effort",
       "violation_symptom": "crash",
       "severity_tier": "correctness",
-      "conditions": "the mirror writes only under public/plugin_assets (the redmine_gtt_sync folder and a staging folder next to it, creating public/plugin_assets if missing), at paths derived from the plugin location and the Redmine root, and a failure is logged and never stops the boot (lib/redmine_gtt_sync/assets.rb:37)",
+      "conditions": "the mirror writes only under public/plugin_assets (the redmine_gtt_sync folder and a staging folder next to it, creating public/plugin_assets if missing), at paths derived from the plugin location and the Redmine root, and a failure is logged and never stops the boot (lib/redmine_gtt_sync/assets.rb:37); the copy swap is not atomic, so a failure after the live folder is removed leaves the assets missing until the next successful boot (lib/redmine_gtt_sync/assets.rb:90)",
       "provenance": "documented",
       "source": "lib/redmine_gtt_sync/assets.rb mirror comment"
     }
@@ -850,30 +850,30 @@
   "attack_classes": [
     "reconnaissance",
     "denial-of-service",
-    "read-issue-data-through-the-sync-api",
-    "read-other-projects-private-issues-private-notes",
+    "read-issue-data-through-the-sync-api-that-redmine-would-refuse-or-that-the-operator-did-not-open-for-integration",
+    "read-other-projects-private-issues-private-notes-others-time-entries-or-locations",
     "write-for-someone-else",
     "exhaust-the-server",
-    "exceed-the-scopes-for-example-read-issues",
-    "attack-sync-clients-through-the-text-and",
+    "exceed-the-scopes-for-example-read-issues-with-a-token-that-lacks-view-issues-or-move-the-pin-with-a-read-only-token",
+    "attack-sync-clients-through-the-text-and-files-they-render",
     "steal-tokens-and-keys",
     "read-issue-data"
   ],
   "downstream_responsibilities": [
-    "Turn on the REST web service and serve Redmine over https only",
-    "Grant use_gtt_sync deliberately",
-    "Prefer OAuth over API keys",
-    "Re-apply custom redirect URIs or scope changes",
-    "Rate-limit and restrict the instance at the edge",
-    "Restrict administrator accounts",
-    "Treat database backups and access logs as location data",
-    "Run the plugin's migration",
-    "Keep Redmine, redmine_gtt and RGeo up to date",
-    "Escape every text field",
-    "Treat the editing contract as advice",
-    "Apply feed entries idempotently by issue id",
-    "Request only the scopes the probe advertises",
-    "Publish a location only with the user's consent"
+    "Turn on the REST web service and serve Redmine over https only, with the protocol and host-name settings matching the public URL, because the plugin builds every IRI and OAuth endpoint from them.",
+    "Grant use_gtt_sync deliberately, and grant view_user_locations only to dispatcher-like member roles, never to Non member or Anonymous.",
+    "Prefer OAuth over API keys for clients, and keep the admin scope off the managed applications.",
+    "Re-apply custom redirect URIs or scope changes after clicking a set-up button again, because it resets the managed application to the plugin defaults.",
+    "Rate-limit and restrict the instance at the edge: the plugin has no limits of its own, the probe is public and the bundles are not paged.",
+    "Restrict administrator accounts: administrators provision OAuth applications, choose which ones the probe advertises and can act as other users through the API.",
+    "Treat database backups and access logs as location data once location publishing is in use: the plugin keeps only the latest point, but backups, query logs and request logs can keep older ones.",
+    "Run the plugin's migration before using the location endpoints.",
+    "Keep Redmine, redmine_gtt and RGeo up to date: geometry and permission rules come from them, and the plugin trusts their contracts (§1.9).",
+    "Escape every text field before rendering it as HTML or Markdown, and never use an attachment filename as a local path.",
+    "Treat the editing contract as advice: offer only what it allows, but expect Redmine to refuse a write, and handle a stale lock_version.",
+    "Apply feed entries idempotently by issue id, follow more, and reconcile deletions with known_ids.",
+    "Request only the scopes the probe advertises and use PKCE, and store tokens as securely as the platform allows.",
+    "Publish a location only with the user's consent, and treat member locations as claims."
   ],
   "known_misuse": [
     {

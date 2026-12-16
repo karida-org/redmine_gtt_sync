@@ -116,7 +116,7 @@ Written in the bank's style, as candidates for the next version of the bank.
   `x-oauth-scope-narrowing` and `x-existence-disclosure`.
 - Two integrators: the Redmine operator who installs the plugin, and the
   authors of API clients. §1.13 is split by role.
-- Length: the validator warns at about 12,400 words, against its 3 to 8 page
+- Length: the validator warns at about 12,700 words, against its 3 to 8 page
   range. The input table and the contract-dimension matrix account for most
   of it. This is within what the earlier Geolonia pilots saw for services
   and is left as it is.
@@ -128,7 +128,13 @@ Written in the bank's style, as candidates for the next version of the bank.
   property, disclaimer, obligation and misuse lists and adds the obligation
   ids, build-flag lists and property kinds the sidecar schema requires.
   Regenerate it after every prose change, because it is bound to the prose
-  hash.
+  hash. The script is not part of this repository, so the procedure does not
+  depend on it: run the Alpha-Omega plugin's `threat-model-sidecar`
+  specialist on the changed prose (it derives the YAML from the prose and
+  writes the hash), then the plugin's `export_json.py`, then
+  `validate_model.py threat-model.md threat-model.yaml --json-report
+  threat-model.json --source-root .`. The validator fails when the hash, the
+  confidence counts or any id no longer matches the prose.
 - `threat-model.json` is produced by the plugin's exporter and then completed
   by hand: the `description` loses its provenance markup, and Q16, which lands
   only in these notes, gets a field text. The exporter also folds

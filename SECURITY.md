@@ -27,7 +27,9 @@ is this plugin's security contract. It lists the components in scope, the
 inputs the plugin treats as untrusted, the protections it claims, and the
 protections it deliberately does not provide. It is tied to a specific
 commit, and a report is judged against the model for the version it was
-found in.
+found in. A report against a version older than the first model is judged
+against the earliest model, taking into account how the code at that version
+differs.
 
 Two machine-readable companions sit beside it: `threat-model.yaml` and
 `threat-model.json`. If they ever disagree with the prose, the prose wins.
