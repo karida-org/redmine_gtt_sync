@@ -156,7 +156,8 @@ Written in the bank's style, as candidates for the next version of the bank.
 
 ## Candidate issues kept out of the model
 
-Not filed yet. Number 10 is done; 2 and 5 were confirmed by Q17 and Q16,
+Numbers 11 and 12 are filed as issues #104 and #105; the others are not
+filed yet. Number 10 is done; 2 and 5 were confirmed by Q17 and Q16,
 and 11 and 12 by the wave 1 answers.
 
 1. The README links the repository of a client that is not public. Link to
@@ -181,13 +182,13 @@ and 11 and 12 by the wave 1 answers.
    to the Anonymous role (Q2).
 10. Add a `SECURITY.md` that links the model once wave 1 is answered (Q5).
     Done with wave 1.
-11. Restrict the contract routes to JSON. They keep Rails' optional format
+11. Filed as #104. Restrict the contract routes to JSON. They keep Rails' optional format
     suffix, so `.html` turns a request into a session-authenticated one
     without token scopes. The maintainer does not want this path (Q6).
     `format: false` or a JSON-only constraint on the routes would close it.
     Confirm the behaviour on a test instance first, then remove the §1.12
     entry `format-suffix-session-auth`.
-12. Scope the `use_gtt_sync` check per project on location publishing and
+12. Filed as #105. Scope the `use_gtt_sync` check per project on location publishing and
     the Connect page. Today it checks all of the user's roles, so a Non
     member grant opens both to every signed-in user, without any project
     enabling the module. The maintainer says this is not intended (Q2).

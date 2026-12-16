@@ -1,7 +1,7 @@
 # threat-model.yaml: derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: redmine_gtt_sync
-prose_version: threat-model.md@sha256:98e2c64b1fd3606fd77c8f1dca9cc60dbfc9ca033befa58ad6dede5b20de0bed
+prose_version: threat-model.md@sha256:3e121cd2fe6547710efcba7f06e761718222e08024f39be70d3d267e6c28f104
 model_status: accepted
 triage_policy: strict
 confidence:
@@ -1810,7 +1810,7 @@ properties_disclaimed:
   components:
   - user-locations
   - oauth-setup
-  conditions: A per-project integration gate on publishing a location and on the Connect page. At the bound commit both check use_gtt_sync across all of the user's roles, so a grant to the built-in Non member role opens them to every signed-in user, and no check confirms that any project enables the module. This is not intended; scoping the check per project is a planned fix, and this entry is removed when it lands. user-locations, oauth-setup; stated, for the bound commit only
+  conditions: 'A per-project integration gate on publishing a location and on the Connect page. At the bound commit both check use_gtt_sync across all of the user''s roles, so a grant to the built-in Non member role opens them to every signed-in user, and no check confirms that any project enables the module. This is not intended; scoping the check per project is a planned fix (issue #105), and this entry is removed when it lands. user-locations, oauth-setup; stated, for the bound commit only'
   tier: security-critical
   false_friend: true
   provenance:
@@ -1819,7 +1819,7 @@ properties_disclaimed:
 - id: format-suffix-session-auth
   components:
   - integration-gate
-  conditions: Rejection of other formats on the contract routes. At the bound commit a route requested with a format suffix other than json or xml (such as .html) is authenticated by the browser session, with no token scopes; Redmine's permission checks and its CSRF check on writes still apply. This is not a supported calling path; restricting the routes to JSON is a planned fix, and this entry is removed when it lands. integration-gate; stated, for the bound commit only
+  conditions: 'Rejection of other formats on the contract routes. At the bound commit a route requested with a format suffix other than json or xml (such as .html) is authenticated by the browser session, with no token scopes; Redmine''s permission checks and its CSRF check on writes still apply. This is not a supported calling path; restricting the routes to JSON is a planned fix (issue #104), and this entry is removed when it lands. integration-gate; stated, for the bound commit only'
   tier: security-critical
   false_friend: true
   provenance:

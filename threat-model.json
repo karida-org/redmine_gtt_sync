@@ -827,14 +827,14 @@
     },
     {
       "property": "per-project-gate-on-global-routes",
-      "reason": "A per-project integration gate on publishing a location and on the Connect page. At the bound commit both check use_gtt_sync across all of the user's roles, so a grant to the built-in Non member role opens them to every signed-in user, and no check confirms that any project enables the module. This is not intended; scoping the check per project is a planned fix, and this entry is removed when it lands. user-locations, oauth-setup; stated, for the bound commit only",
+      "reason": "A per-project integration gate on publishing a location and on the Connect page. At the bound commit both check use_gtt_sync across all of the user's roles, so a grant to the built-in Non member role opens them to every signed-in user, and no check confirms that any project enables the module. This is not intended; scoping the check per project is a planned fix (issue #105), and this entry is removed when it lands. user-locations, oauth-setup; stated, for the bound commit only",
       "false_friend": true,
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"
     },
     {
       "property": "format-suffix-session-auth",
-      "reason": "Rejection of other formats on the contract routes. At the bound commit a route requested with a format suffix other than json or xml (such as .html) is authenticated by the browser session, with no token scopes; Redmine's permission checks and its CSRF check on writes still apply. This is not a supported calling path; restricting the routes to JSON is a planned fix, and this entry is removed when it lands. integration-gate; stated, for the bound commit only",
+      "reason": "Rejection of other formats on the contract routes. At the bound commit a route requested with a format suffix other than json or xml (such as .html) is authenticated by the browser session, with no token scopes; Redmine's permission checks and its CSRF check on writes still apply. This is not a supported calling path; restricting the routes to JSON is a planned fix (issue #104), and this entry is removed when it lands. integration-gate; stated, for the bound commit only",
       "false_friend": true,
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"

@@ -245,6 +245,7 @@ precedence over any credential, with no token scopes; without a session the
 credentials above still apply, and a write then fails Redmine's CSRF check. This is
 not a supported way to call the contract; §1.12
 `format-suffix-session-auth` disclaims it until the routes are restricted
+(issue #104)
 *(maintainer, 2026-12)*. It becomes "integration
 client for project P" only when U holds `use_gtt_sync` on P, which already
 requires the `gtt_sync` module to be enabled on P *(documented,
@@ -255,7 +256,7 @@ including the built-in Non member role, that holds the permission passes,
 whether or not any project has the module enabled
 (`app/controllers/gtt_sync_controller.rb:309`). This is not the intended
 behaviour; §1.12 `per-project-gate-on-global-routes` disclaims it until the
-check is scoped per project *(maintainer, 2026-12)*. The cross-project
+check is scoped per project (issue #105) *(maintainer, 2026-12)*. The cross-project
 branches of the read contract also run that global check, but there it only
 narrows by token scope: their data is still limited, project by project, to
 projects where U holds `use_gtt_sync` and the module is enabled
@@ -623,8 +624,8 @@ report on its own (§1.17 silence floor).
 | `capabilities-confidentiality` | Confidentiality of the probe: versions, feature flags, text formatting, OAuth endpoints, public client ids, redirect URIs and scopes. | `capabilities-probe`; stated: a public feature-detection probe | correctness-only | no | *(documented, README.md, Endpoints; `lib/redmine_gtt_sync/capabilities.rb` `report` comment)* |
 | `transport-security` | Confidentiality or integrity of requests and responses. TLS is the operator's. | all families; absence-based | security-critical | no | *(maintainer, 2026-12)* |
 | `timing-side-channels` | Equal response time for hidden and missing records. | `read-contract`; absence-based | correctness-only | no | *(maintainer, 2026-12)* |
-| `per-project-gate-on-global-routes` | A per-project integration gate on publishing a location and on the Connect page. At the bound commit both check `use_gtt_sync` across all of the user's roles, so a grant to the built-in Non member role opens them to every signed-in user, and no check confirms that any project enables the module. This is not intended; scoping the check per project is a planned fix, and this entry is removed when it lands. | `user-locations`, `oauth-setup`; stated, for the bound commit only | security-critical | **yes**: the module looks like it gates every route | *(maintainer, 2026-12)* |
-| `format-suffix-session-auth` | Rejection of other formats on the contract routes. At the bound commit a route requested with a format suffix other than `json` or `xml` (such as `.html`) is authenticated by the browser session, with no token scopes; Redmine's permission checks and its CSRF check on writes still apply. This is not a supported calling path; restricting the routes to JSON is a planned fix, and this entry is removed when it lands. | `integration-gate`; stated, for the bound commit only | security-critical | **yes**: the routes default to JSON and look API-only | *(maintainer, 2026-12)* |
+| `per-project-gate-on-global-routes` | A per-project integration gate on publishing a location and on the Connect page. At the bound commit both check `use_gtt_sync` across all of the user's roles, so a grant to the built-in Non member role opens them to every signed-in user, and no check confirms that any project enables the module. This is not intended; scoping the check per project is a planned fix (issue #105), and this entry is removed when it lands. | `user-locations`, `oauth-setup`; stated, for the bound commit only | security-critical | **yes**: the module looks like it gates every route | *(maintainer, 2026-12)* |
+| `format-suffix-session-auth` | Rejection of other formats on the contract routes. At the bound commit a route requested with a format suffix other than `json` or `xml` (such as `.html`) is authenticated by the browser session, with no token scopes; Redmine's permission checks and its CSRF check on writes still apply. This is not a supported calling path; restricting the routes to JSON is a planned fix (issue #104), and this entry is removed when it lands. | `integration-gate`; stated, for the bound commit only | security-critical | **yes**: the routes default to JSON and look API-only | *(maintainer, 2026-12)* |
 | `reconcile-preserves-custom-settings` | Keeping an administrator's custom redirect URIs or narrowed scopes on a managed application across a click on the set-up button. | `oauth-setup`; stated | correctness-only | no | *(documented, README.md, Setup)* |
 
 Well-known attack classes for this category, each left to the integrator in
