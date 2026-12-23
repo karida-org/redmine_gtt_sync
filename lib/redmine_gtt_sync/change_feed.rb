@@ -28,6 +28,9 @@ module RedmineGttSync
     # needs to exceed a plausible slow-commit window.
     SETTLE_LAG_SECONDS = 10
 
+    # The largest id a bigint column holds.
+    MAX_ID = (2**63) - 1
+
     # A position in the feed. `id` breaks ties between rows updated in the
     # same instant (databases without sub-second datetime precision make such
     # ties common).
@@ -43,10 +46,17 @@ module RedmineGttSync
       return nil if value.empty?
 
       time_part, id_part = value.split('/', 2)
-      id = id_part.nil? ? 0 : Integer(id_part, exception: false)
-      return nil if id.nil? || id.negative?
+      return nil unless id_part.nil? || id_part.match?(/\A\d+\z/)
 
-      Cursor.new(Time.iso8601(time_part), id)
+      time = Time.iso8601(time_part)
+      return nil unless RequestParams::YEARS.cover?(time.year)
+
+      # No issue has an id past the column's own range, and PostgreSQL raises
+      # on a larger number instead of comparing it.
+      id = id_part.to_i
+      return nil if id > MAX_ID
+
+      Cursor.new(time, id)
     rescue ArgumentError
       nil
     end

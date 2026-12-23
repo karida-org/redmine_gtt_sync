@@ -15,6 +15,12 @@ class GttSyncController < ApplicationController
                   :time_entries, :create_time_entry,
                   :publish_location, :user_locations
 
+  # Query and path parameters that hold one value each. Checked before any
+  # action reads them; see RedmineGttSync::RequestParams.
+  SCALAR_PARAMS = %i[id ids since project_id query_id issue_id user_id from to
+                     known_ids].freeze
+  before_action :require_scalar_params
+
   # Hard cap on ids per batch request, so one call can't turn into an
   # unbounded response; a client with a larger scope chunks its requests.
   ISSUE_DOCUMENTS_LIMIT = 100
@@ -73,8 +79,8 @@ class GttSyncController < ApplicationController
       }, status: :bad_request
     end
 
-    ids = raw_ids.map { |raw| Integer(raw.strip, exception: false) }
-    if ids.any? { |id| id.nil? || id <= 0 }
+    ids = raw_ids.map { |raw| RedmineGttSync::RequestParams.id(raw) }
+    if ids.any?(&:nil?)
       return render json: {
         error: 'ids must be a comma-separated list of positive issue ids'
       }, status: :bad_request
@@ -271,7 +277,12 @@ class GttSyncController < ApplicationController
     # ivars that validation later rejects - re-pinning the associations
     # afterwards does NOT clear those, so a caller-supplied user_id turned
     # into a 422 for a user who was allowed to log time all along.
-    attributes = (params[:time_entry].presence || params)
+    attributes = params[:time_entry].presence || params
+    if (problem = RedmineGttSync::RequestParams.time_entry_error(attributes))
+      return render json: { error: problem }, status: :bad_request
+    end
+
+    attributes = attributes
                  .except(:user_id, :issue_id, :project_id, :id,
                          :controller, :action, :format)
     entry.safe_attributes = attributes
@@ -303,10 +314,8 @@ class GttSyncController < ApplicationController
     # gate still applies: a user with no gtt_sync access anywhere is not a
     # client of this contract. It also restores OAuth scope narrowing, which
     # Redmine only applies to actions that check a permission - without this,
-    # a token issued with a single read scope could still move the pin. Note
-    # this restores nothing for an admin token: User#allowed_to? short-circuits
-    # to true for admins before the scope check.
-    unless User.current.allowed_to?(:use_gtt_sync, nil, global: true)
+    # a token issued with a single read scope could still move the pin.
+    unless RedmineGttSync.usable_by?(User.current)
       return render json: {
         error: 'You are not allowed to use the GTT Sync integration.'
       }, status: :forbidden
@@ -350,13 +359,26 @@ class GttSyncController < ApplicationController
 
   private
 
+  # Only the parameters an endpoint reads from its address: a POST body has its
+  # own checks, and a client may send a field there that this contract ignores.
+  def require_scalar_params
+    names = request.get? || request.head? ? SCALAR_PARAMS : %i[id]
+    bad = names.find { |name| !RedmineGttSync::RequestParams.scalar?(params[name]) }
+    return unless bad
+
+    render json: { error: "#{bad} must be one plain value" }, status: :bad_request
+  end
+
   # ISO 8601 date param, or nil when absent; a present-but-malformed value is
   # a client error, not a silent full-range query.
   def parse_iso_date(key)
     raw = params[key].presence
     return nil unless raw
 
-    Date.iso8601(raw)
+    date = Date.iso8601(raw)
+    raise Date::Error unless RedmineGttSync::RequestParams::YEARS.cover?(date.year)
+
+    date
   rescue ArgumentError
     render json: {
       error: "#{key} must be an ISO 8601 date (YYYY-MM-DD)"
