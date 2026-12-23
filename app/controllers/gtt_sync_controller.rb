@@ -20,6 +20,7 @@ class GttSyncController < ApplicationController
   SCALAR_PARAMS = %i[id ids since project_id query_id issue_id user_id from to
                      known_ids].freeze
   before_action :require_scalar_params
+  before_action :require_accepted_credentials, except: [:capabilities]
 
   # Hard cap on ids per batch request, so one call can't turn into an
   # unbounded response; a client with a larger scope chunks its requests.
@@ -118,6 +119,7 @@ class GttSyncController < ApplicationController
     # so), so the per-project use_gtt_sync gate is applied to the result - a
     # subproject that never enabled the integration must not ride in through
     # its parent's bundle.
+    next_since = RedmineGttSync::ChangeFeed.starting_token
     if params[:query_id].present?
       query = IssueQuery.visible.find(params[:query_id])
       query.project = project
@@ -128,7 +130,7 @@ class GttSyncController < ApplicationController
     preload_issue_associations(issues)
     render json: RedmineGttSync::ProjectBundle.build(
       project, issues, base_url: canonical_base_url, user: User.current
-    )
+    ).merge('next_since' => next_since)
   rescue ActiveRecord::RecordNotFound
     render json: { error: 'Project or query not found' }, status: :not_found
   end
@@ -153,6 +155,7 @@ class GttSyncController < ApplicationController
   def query_bundle
     return unless integration_allowed_globally?
 
+    next_since = RedmineGttSync::ChangeFeed.starting_token
     issues =
       if params[:query_id].present?
         # A saved query runs across all projects it spans; gate the resulting
@@ -168,7 +171,7 @@ class GttSyncController < ApplicationController
     preload_issue_associations(issues)
     render json: RedmineGttSync::QueryBundle.build(
       issues, base_url: canonical_base_url, user: User.current
-    )
+    ).merge('next_since' => next_since)
   rescue ActiveRecord::RecordNotFound
     render json: { error: 'Query not found' }, status: :not_found
   end
@@ -369,6 +372,29 @@ class GttSyncController < ApplicationController
     render json: { error: "#{bad} must be one plain value" }, status: :bad_request
   end
 
+  # A key, token or password that Redmine does not accept leaves the request
+  # anonymous instead of refusing it. On an instance that anonymous users may
+  # read, the answer would then be a 200 describing what the public sees: often
+  # an empty bundle and an empty known_ids, which a client reads as "all your
+  # issues are gone" and applies to its local copy. Say 401 instead.
+  def require_accepted_credentials
+    return if User.current.logged?
+    return unless api_key_from_request.present? || request.authorization.present?
+
+    response.headers['WWW-Authenticate'] = 'Basic realm="Redmine API"'
+    render json: { error: 'The credentials were not accepted.' }, status: :unauthorized
+  end
+
+  # Whether this request's credential reaches every one of +scopes+. Only an
+  # OAuth token is limited; one with the admin scope acts as the administrator
+  # it belongs to (User#admin? is false for any other token).
+  def token_carries?(*scopes)
+    return true if !User.current.authorized_by_oauth? || User.current.admin?
+
+    granted = Doorkeeper.authenticate(request)&.scopes.to_a.map(&:to_sym)
+    (scopes - granted).empty?
+  end
+
   # ISO 8601 date param, or nil when absent; a present-but-malformed value is
   # a client error, not a silent full-range query.
   def parse_iso_date(key)
@@ -405,14 +431,15 @@ class GttSyncController < ApplicationController
   end
 
   # The cross-project branches (no project_id / no query) scope by
-  # gtt_sync_project_ids, which goes through Project.allowed_to_condition -
-  # and that path does NOT intersect an OAuth token's scopes: only
-  # User#allowed_to? passes the token scope down (see Redmine's
-  # User#allowed_to? vs Role#allowed_to?). Without this global check, a token
-  # issued without view_issues or use_gtt_sync would still read whole issue
-  # documents. Admin tokens are unaffected either way (User#allowed_to?
-  # short-circuits for admins before the scope check).
+  # gtt_sync_project_ids, which goes through Project.allowed_to_condition.
+  # Whether that applies an OAuth token's scopes depends on the host: Redmine
+  # does since 6.1.6 and 7.0.3. So the token is checked first, here.
+  # Without it an older host serves what the token excludes, and a newer one can
+  # answer "you have nothing" (and an empty known_ids) for what is only a
+  # missing scope.
   def integration_allowed_globally?
+    return deny_integration unless token_carries?(:use_gtt_sync, :view_issues)
+
     # No integration projects at all: the empty payload IS the answer, and has
     # been since these endpoints existed. Refusing here would turn a
     # legitimate "you have nothing" into an error.
@@ -424,9 +451,7 @@ class GttSyncController < ApplicationController
       return true
     end
 
-    # The role grants integration projects but this credential does not carry
-    # the scope for them: that is a token problem, and refusing is the honest
-    # answer rather than silently serving what the scope excluded.
+    # The user may use the integration, but no role of theirs may read issues.
     deny_integration
   end
 
