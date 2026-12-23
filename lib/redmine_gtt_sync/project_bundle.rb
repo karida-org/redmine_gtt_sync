@@ -23,6 +23,9 @@ module RedmineGttSync
     # so the set lives here, next to the code that depends on it.
     SUMMARY_ASSOCIATIONS = [
       :project, :priority, :assigned_to, :category, :fixed_version,
+      # Which fields apply to an issue comes from its tracker, and whether it
+      # may be edited can depend on its author.
+      { tracker: :custom_fields }, :author,
       { custom_values: :custom_field }
     ].freeze
 

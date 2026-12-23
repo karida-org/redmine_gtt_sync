@@ -495,17 +495,25 @@ class GttSyncController < ApplicationController
 
   # The full-document endpoints serialize the rich sections on top of the
   # summary fields, so batch document builds also preload journals (with users
-  # and change details), attachments, changesets, and both relation directions
-  # - otherwise a 100-issue batch fans out into hundreds of per-issue queries.
+  # and change details), attachments, changesets and relations - otherwise a
+  # 100-issue batch fans out into hundreds of per-issue queries.
   def preload_document_associations(issues)
     ActiveRecord::Associations::Preloader.new(
       records: issues,
       associations: [
-        :status, :tracker, :author, :changesets,
+        :status, :changesets,
         { journals: %i[user details] },
         { attachments: :author },
-        { relations_from: :issue_to, relations_to: :issue_from }
+        # Issue#blocked? reads these when the allowed statuses are worked out.
+        { relations_to: { issue_from: :status } }
       ]
+    ).call
+    # Issue#relations runs its own query and ignores preloaded associations;
+    # this is Redmine's way to fill it for many issues at once.
+    Issue.load_visible_relations(issues, User.current)
+    ActiveRecord::Associations::Preloader.new(
+      records: issues.flat_map(&:relations),
+      associations: { issue_from: :project, issue_to: :project }
     ).call
     preload_issue_associations(issues)
   end
