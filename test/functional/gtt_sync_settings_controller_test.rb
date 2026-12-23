@@ -6,18 +6,9 @@ require_relative '../../app/controllers/gtt_sync_settings_controller'
 # The admin-only provisioning endpoint: non-admins blocked, admins provision +
 # select the QTask app and land back on the plugin settings screen.
 class GttSyncSettingsControllerTest < ActionController::TestCase
-  fixtures :users, :email_addresses
+  include GttSyncNoOauthApplications
 
-  def teardown
-    Setting.plugin_redmine_gtt_sync = {
-      'oauth_application_uid' => '',
-      'oauth_mobile_application_uid' => ''
-    }
-    Doorkeeper::Application.where(
-      name: [RedmineGttSync::OAuth::QTASK_APP_NAME,
-             RedmineGttSync::OAuth::MOBILE_APP_NAME]
-    ).destroy_all
-  end
+  fixtures :users, :email_addresses
 
   test 'anonymous is redirected to login' do
     post :create_oauth_application

@@ -90,8 +90,10 @@ module RedmineGttSync
     end
 
     def ensure_public_application(name, redirect_uri)
-      app = Doorkeeper::Application.where(confidential: false)
-                                   .find_or_initialize_by(name: name)
+      # Oldest first: nothing stops an administrator from registering the name
+      # twice, and every run has to update the same record.
+      app = Doorkeeper::Application.where(confidential: false, name: name)
+                                   .order(:id).first_or_initialize
       app.redirect_uri = redirect_uri
       app.scopes = SCOPES.join(' ')
       app.confidential = false
