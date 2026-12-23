@@ -20,6 +20,7 @@ require_relative 'lib/redmine_gtt_sync/assets'
 require_relative 'lib/redmine_gtt_sync/oauth'
 require_relative 'lib/redmine_gtt_sync/capabilities'
 require_relative 'lib/redmine_gtt_sync/geometry'
+require_relative 'lib/redmine_gtt_sync/request_params'
 require_relative 'lib/redmine_gtt_sync/custom_fields'
 require_relative 'lib/redmine_gtt_sync/reference_options'
 require_relative 'lib/redmine_gtt_sync/issue_document'
@@ -75,14 +76,14 @@ Redmine::Plugin.register :redmine_gtt_sync do
            partial: 'settings/redmine_gtt_sync'
 
   # Discoverable, self-serve "Connect QGIS" page (#27). Shown only to users who
-  # can actually use the integration (use_gtt_sync in any project; admins pass),
+  # can actually use the integration (see RedmineGttSync.connect_page_for?),
   # matching the controller gate, so it isn't a misleading entry for everyone.
   # Caption is the general "Connect" (this page can host other application
   # connection details later); the page itself keeps its "Connect QGIS" title.
   menu :top_menu, :gtt_sync_connect,
        { controller: 'gtt_sync_connect', action: 'show' },
        caption: :label_gtt_sync_connect_menu,
-       if: proc { User.current.allowed_to?(:use_gtt_sync, nil, global: true) }
+       if: proc { RedmineGttSync.connect_page_for?(User.current) }
 end
 
 # Make this plugin's assets/ reachable under public/plugin_assets/ (this stack

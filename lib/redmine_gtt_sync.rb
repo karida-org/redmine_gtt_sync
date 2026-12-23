@@ -11,4 +11,25 @@ module RedmineGttSync
   def self.canonical_base_url
     "#{Setting.protocol}://#{Setting.host_name}"
   end
+
+  # Whether +user+ may use the integration somewhere: use_gtt_sync in at least
+  # one visible project that has the gtt_sync module enabled. For the places
+  # that are not about one project (publishing a location, the Connect page).
+  #
+  # Redmine's own global check is not enough: it asks only whether one of the
+  # user's roles, the built-in Non member role included, carries the permission,
+  # and never looks at modules. It still runs first, because it applies an OAuth
+  # token's scopes on every supported host, and because it spares users without
+  # the permission the project query.
+  def self.usable_by?(user)
+    user.allowed_to?(:use_gtt_sync, nil, global: true) &&
+      Project.allowed_to(user, :use_gtt_sync).exists?
+  end
+
+  # Who gets the Connect page and its menu entry: everyone who can use the
+  # integration, plus administrators, who set it up before any project has the
+  # module enabled.
+  def self.connect_page_for?(user)
+    user.admin? || usable_by?(user)
+  end
 end
