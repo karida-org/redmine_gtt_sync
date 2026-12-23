@@ -37,4 +37,4 @@ jobs:
           # identical on public and private repos.
           advanced-security: false
           annotations: true
-          version: "1.26.1"
+          version: "1.33.1"
