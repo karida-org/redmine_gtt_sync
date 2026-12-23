@@ -52,13 +52,14 @@ class RedmineGttSyncIssueDocumentTest < ActiveSupport::TestCase
   end
 
   # A lightweight stand-in for a visible journal note.
-  def fake_journal(notes:, editable:, id: 1)
+  def fake_journal(notes:, editable:, id: 1, details: [])
     JournalDouble.new(
       id: id,
       user: NamedRef.new(id: 7, name: 'Dev'),
       created_on: Time.utc(2026, 7, 2, 10, 0, 0),
       notes: notes,
-      editable: editable
+      editable: editable,
+      details: details
     )
   end
 
@@ -185,7 +186,8 @@ class RedmineGttSyncIssueDocumentTest < ActiveSupport::TestCase
     # A pure property-change entry (no note text) has nothing to edit, so
     # notes_editable is omitted rather than advertised ambiguously.
     issue = fake_issue
-    issue.journals = [fake_journal(notes: nil, editable: true, id: 3)]
+    change = JournalDetail.new(property: 'attr', prop_key: 'done_ratio', old_value: '0', value: '50')
+    issue.journals = [fake_journal(notes: nil, editable: true, id: 3, details: [change])]
     journal = RedmineGttSync::IssueDocument.build(issue, base_url: 'https://x', user: @viewer)['journals'][0]
     refute journal.key?('notes_editable')
     refute journal.key?('notes')

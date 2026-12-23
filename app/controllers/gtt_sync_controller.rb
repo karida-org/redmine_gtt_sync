@@ -402,6 +402,8 @@ class GttSyncController < ApplicationController
   # to a client) or an empty list.
   def require_token_scopes
     needed = LOCATION_ACTIONS.include?(action_name) ? [:use_gtt_sync] : %i[use_gtt_sync view_issues]
+    # TimeEntry.visible applies token scopes only since Redmine 6.1.6 and 7.0.3.
+    needed << :view_time_entries if action_name == 'time_entries'
     return if token_carries?(*needed)
 
     missing = needed.reject { |scope| token_carries?(scope) }
@@ -501,7 +503,8 @@ class GttSyncController < ApplicationController
     ActiveRecord::Associations::Preloader.new(
       records: issues,
       associations: [
-        :status, :changesets,
+        :status,
+        { changesets: { repository: :project } },
         { journals: %i[user details] },
         { attachments: :author },
         # Issue#blocked? reads these when the allowed statuses are worked out.
