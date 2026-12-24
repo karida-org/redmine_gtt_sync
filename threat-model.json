@@ -676,7 +676,7 @@
       "severity_tier": "correctness",
       "conditions": "an address parameter that is a list, an object or not a readable value, a malformed ids, since, from, to, user_id or numeric id, a malformed Idempotency-Key, and a time-entry body of the wrong shape answer 400 instead of being dropped or widened into a larger query (lib/redmine_gtt_sync/request_params.rb:23); a well-formed project_id or query_id that names nothing the user may see answers 404. A time-entry body of the wrong shape answers 422 instead when its Idempotency-Key was recorded before. Voided by: nothing",
       "provenance": "documented",
-      "source": "app/controllers/gtt_sync_controller.rb issue_documents comment; README.md, Endpoints"
+      "source": "app/controllers/gtt_sync_controller.rb issue_documents comment and the comment before the repeat check in create_time_entry; README.md, Endpoints"
     },
     {
       "property": "parameterized-queries",

@@ -1,7 +1,7 @@
 # threat-model.yaml: derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: redmine_gtt_sync
-prose_version: threat-model.md@sha256:b4848656200e386659429531c0d7c18c395092b919bd2d0023726003ec609814
+prose_version: threat-model.md@sha256:eef46159e44d998316fd6f1e2e1f8067a09d825b0f6f503ee9432bfe40ad5f33
 model_status: accepted
 triage_policy: strict
 confidence:
@@ -745,6 +745,7 @@ contract_dimensions:
   provenance:
     kind: documented
     source: app/models/gtt_sync_time_entry_key.rb save_with_entry comment
+  x-note: that creates without a key are independent is a maintainer claim, 2026-12
 - component: time-entries
   dimension: resource-complexity
   status: disclaimed
@@ -953,7 +954,7 @@ outputs:
     statement: 'that text fields are safe for HTML, Markdown or SQL; that the set is a consistent snapshot; that editable: true guarantees a write will succeed; that a project in projects_without_issues has no issues, rather than none this user may see'
     provenance:
       kind: documented
-      source: lib/redmine_gtt_sync/project_bundle.rb summary comment, lib/redmine_gtt_sync/query_bundle.rb module comment
+      source: lib/redmine_gtt_sync/project_bundle.rb summary comment, lib/redmine_gtt_sync/query_bundle.rb module comment; README.md, Endpoints
 - component: read-contract
   channel: json-ld-issue-document-and-the-batch-form
   taint: same-as-input
@@ -1594,7 +1595,7 @@ properties_claimed:
   - wrong-output
   provenance:
     kind: documented
-    source: app/controllers/gtt_sync_controller.rb issue_documents comment; README.md, Endpoints
+    source: app/controllers/gtt_sync_controller.rb issue_documents comment and the comment before the repeat check in create_time_entry; README.md, Endpoints
 - id: parameterized-queries
   kind: integrity
   components:
@@ -1609,6 +1610,7 @@ properties_claimed:
   provenance:
     kind: maintainer
     date: 2026-12
+  x-note: 'the fourth fragment is a documented claim, app/models/gtt_sync_time_entry_key.rb save_with_entry comment; search: grep -rn "where(''" lib app finds only that one'
 - id: change-feed-at-least-once
   kind: correctness
   components:
