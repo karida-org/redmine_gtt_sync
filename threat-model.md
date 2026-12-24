@@ -2,11 +2,10 @@
 
 ## 1.1 Header
 
-- **Project**: redmine_gtt_sync, version 0.6.0 (`init.rb` `version`) plus the
-  contract extensions merged after that release (pull requests 114 to 118),
+- **Project**: redmine_gtt_sync, version 0.7.0 (`init.rb` `version`),
   repository <https://github.com/karida-org/redmine_gtt_sync>. A Redmine
   plugin, licensed GPL-3.0-or-later.
-- **Version binding**: commit `69d150661e472215b205fb57b2c8db4835700389`
+- **Version binding**: commit `5e93c1925b72850627aeaaf774aebefaea81f6e3`
   (2026-12-24). A report against version *N* is triaged against the
   model as it stood at *N*, not HEAD. Uncommitted work and unmerged branches
   are not modeled.

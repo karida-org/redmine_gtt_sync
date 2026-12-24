@@ -1,7 +1,7 @@
 {
   "spec_version": 1,
   "repository": "https://github.com/karida-org/redmine_gtt_sync",
-  "commit": "69d150661e472215b205fb57b2c8db4835700389",
+  "commit": "5e93c1925b72850627aeaaf774aebefaea81f6e3",
   "date": "2026-12-24",
   "scope_subpath": null,
   "description": "The plugin runs inside one Redmine process, next to `redmine_gtt`, on Redmine 6.1 or higher (RedMica-based builds included) with PostgreSQL and PostGIS. It is the server-side contract that external clients use to read and write GTT geometry; it builds on `redmine_gtt` and never duplicates its geometry storage or base geo API. Every contract endpoint runs as the acting Redmine user (the authenticated user, or the anonymous user where the operator allows it), through Redmine's own visibility scopes and safe attributes, and the capabilities probe is public; the plugin is a query optimizer and response shaper, never a privileged path.",
