@@ -27,7 +27,10 @@ module RedmineGttSync
           # as the user's role.
           'can_edit_project' => user.allowed_to?(:edit_project, project)
         },
-        'trackers' => project.trackers.sorted.map { |t| { 'id' => t.id, 'name' => t.name } },
+        # Every tracker of the project: a client also needs the names of those
+        # the user cannot create issues with.
+        'trackers' => project.trackers.sorted.map { |t| tracker_hash(t) },
+        'creatable_trackers' => creatable_trackers(project, user),
         'statuses' => IssueStatus.sorted.map do |s|
           { 'id' => s.id, 'name' => s.name, 'is_closed' => s.is_closed }
         end,
@@ -37,6 +40,21 @@ module RedmineGttSync
         # and the safe attribute names a create may carry.
         'time_entry' => TimeEntries.schema_section(project, user)
       }.merge(writable_and_references(project, user))
+    end
+
+    # The trackers this user may create an issue with, in the project's order. A
+    # role can allow new issues for some trackers only. For any other tracker
+    # Redmine up to 7.0.4 uses the first allowed one without saying so, and newer
+    # code refuses the issue. Redmine's own rule looks at the roles alone, so a
+    # project without the issue tracking module is checked first.
+    def creatable_trackers(project, user)
+      return [] unless user.allowed_to?(:add_issues, project)
+
+      Issue.allowed_target_trackers(project, user).map { |t| tracker_hash(t) }
+    end
+
+    def tracker_hash(tracker)
+      { 'id' => tracker.id, 'name' => tracker.name }
     end
 
     def custom_fields(project, user)

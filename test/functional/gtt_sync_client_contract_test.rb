@@ -232,7 +232,7 @@ class GttSyncClientContractTest < Redmine::IntegrationTest
     schema = fetch('projects/1/schema')
     assert_shape(
       { 'project' => NAMED.merge('identifier' => String, 'can_edit_project' => FLAG),
-        'trackers' => [NAMED], 'statuses' => [NAMED.merge('is_closed' => FLAG)],
+        'trackers' => [NAMED], 'creatable_trackers' => [NAMED], 'statuses' => [NAMED.merge('is_closed' => FLAG)],
         'custom_fields' => [field.merge('value_options' => LIST, 'tracker_ids' => [ID])],
         'time_entry' => { 'can_log_time' => FLAG,
                           'activities' => [NAMED.merge('is_default' => FLAG)],
