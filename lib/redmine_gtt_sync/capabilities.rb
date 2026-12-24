@@ -130,8 +130,14 @@ module RedmineGttSync
     # all-projects scope x optional saved query). A client must feature-detect
     # this before passing query_id, since an older server would silently ignore
     # it and return an unfiltered bundle.
+    #
+    # time_entry_idempotency_key: a repeated time entry with the same
+    # Idempotency-Key header is logged once. An older server ignores the header,
+    # and so the client must not rely on it there. False too while the plugin's
+    # migration has not been run.
     def behavior_capabilities
-      { query_scoped_bundle: true }
+      { query_scoped_bundle: true,
+        time_entry_idempotency_key: GttSyncTimeEntryKey.available? }
     end
 
     def route_defined?(route_name)

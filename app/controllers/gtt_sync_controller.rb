@@ -266,9 +266,28 @@ class GttSyncController < ApplicationController
   # Issue#time_loggable? (:log_time plus the closed-issues setting). Logging
   # for someone else is out of the contract's scope by design, so the entry's
   # user is pinned to the caller even for roles that could reassign it.
+  #
+  # An optional Idempotency-Key header makes the request safe to repeat: see
+  # GttSyncTimeEntryKey. Requests without it are handled as they always were.
   def create_time_entry
     issue = Issue.visible.find(params[:id])
     return unless integration_allowed?(issue.project)
+
+    key = request.headers['Idempotency-Key']
+    if key && !key.match?(GttSyncTimeEntryKey::FORMAT)
+      return render json: {
+        error: 'Idempotency-Key must be 1 to 255 printable ASCII characters without spaces'
+      }, status: :bad_request
+    end
+    if key && !GttSyncTimeEntryKey.available?
+      return render json: {
+        error: 'Idempotency-Key needs the migrations of this plugin, which have not been run'
+      }, status: :service_unavailable
+    end
+
+    # Before the check below: the issue may have been closed since the first
+    # request, and a refusal would read as "your time was not logged".
+    return if key && repeated_time_entry?(issue, key)
 
     unless issue.time_loggable?(User.current)
       return render json: {
@@ -297,7 +316,8 @@ class GttSyncController < ApplicationController
     entry.issue = issue
     entry.project = issue.project
 
-    if entry.save
+    saved = key ? GttSyncTimeEntryKey.save_with_entry(entry, key, time_entry_fingerprint(issue)) : entry.save
+    if saved
       render json: RedmineGttSync::TimeEntries.entry_hash(entry, User.current),
              status: :created
     else
@@ -306,6 +326,9 @@ class GttSyncController < ApplicationController
     end
   rescue ActiveRecord::RecordNotFound
     render json: { error: 'Issue not found' }, status: :not_found
+  rescue ActiveRecord::RecordNotUnique
+    # The same request arrived twice at the same time, and the other one won.
+    raise unless key && repeated_time_entry?(issue, key)
   end
 
   # Publishes the authenticated user's current location. Always the caller's
@@ -423,6 +446,38 @@ class GttSyncController < ApplicationController
 
     granted = Doorkeeper.authenticate(request)&.scopes.to_a.map(&:to_sym)
     (scopes - granted).empty?
+  end
+
+  # Answers a request whose key is known already, and says whether it did. Only
+  # with the permission to log time here, like the first request; without it the
+  # normal refusal follows.
+  def repeated_time_entry?(issue, key)
+    return false unless User.current.allowed_to?(:log_time, issue.project)
+
+    record = GttSyncTimeEntryKey.recorded(User.current, key)
+    return false unless record
+
+    if record.fingerprint != time_entry_fingerprint(issue)
+      render json: { 'errors' => ['This Idempotency-Key was used for a different time entry.'] },
+             status: :unprocessable_entity
+    elsif (entry = record.entry_in(issue.project_id))
+      render json: RedmineGttSync::TimeEntries.entry_hash(entry, User.current)
+    else
+      render json: { error: 'This time was logged, but the entry was deleted or moved since.' },
+             status: :gone
+    end
+    true
+  end
+
+  # What a time entry is made of, taken from where create_time_entry takes it.
+  # Credentials and unknown parameters stay out: a retry may differ in those.
+  TIME_ENTRY_FIELDS = %i[hours activity_id spent_on comments
+                         custom_fields custom_field_values].freeze
+
+  def time_entry_fingerprint(issue)
+    attributes = params[:time_entry].presence || params
+    fields = attributes.is_a?(ActionController::Parameters) ? attributes.slice(*TIME_ENTRY_FIELDS) : nil
+    GttSyncTimeEntryKey.fingerprint(issue.id, fields&.to_unsafe_h)
   end
 
   # ISO 8601 date param, or nil when absent; a present-but-malformed value is

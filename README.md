@@ -51,7 +51,8 @@ integration contract on top:
 
 3. Run the plugin's migrations (required: the live-location contract adds a
    `users.geom_updated_on` column, and both location endpoints fail without
-   it):
+   it; the `gtt_sync_time_entry_keys` table is needed for time entries that
+   carry an `Idempotency-Key`):
 
    ```sh
    bundle exec rake redmine:plugins:migrate RAILS_ENV=production
@@ -126,7 +127,7 @@ is optional; any other suffix is a 404.
 | `GET /gtt_sync/projects/:id/schema` | Per-project editing schema: trackers, statuses, custom fields, writable field names, and reference options for the current user. |
 | `GET /gtt_sync/changes?since=<token>` | Delta feed: issues changed since a cursor, so clients resync incrementally. Optional `project_id` narrows the scope; `known_ids=1` adds the full id set for deletion reconciliation. |
 | `GET /gtt_sync/time_entries` | The authenticated user's own time entries for a date range (`from`, `to`, optional `project_id` / `issue_id`), with totals over the whole filtered range. Only `user_id=me` is accepted. |
-| `POST /gtt_sync/issues/:id/time_entries` | Log time on an issue. The entry is always attributed to the caller, and Redmine's own `:log_time` rules decide whether it is allowed. |
+| `POST /gtt_sync/issues/:id/time_entries` | Log time on an issue. The entry is always attributed to the caller, and Redmine's own `:log_time` rules decide whether it is allowed. An `Idempotency-Key` header makes it safe to repeat. |
 | `POST /gtt_sync/users/me/location` | Publish the caller's current location (a GeoJSON `Point`, or a `Feature` wrapping one). Always the caller's own user: there is no id in the path. Only the latest point is kept, so no movement history is stored. |
 | `GET /gtt_sync/projects/:id/user_locations` | Project members' latest locations with a `last_heard` timestamp, for assigning work to whoever is nearby. Requires the separate `view_user_locations` permission. |
 
@@ -179,6 +180,18 @@ A few details matter for client authors:
   that Redmine makes without touching the issue is not an entry. Renaming a
   user, version, category or custom field is one example. Load a fresh bundle
   from time to time to pick these up.
+- **Log time once**: a client that gets no answer cannot know whether its time
+  was logged. Send an `Idempotency-Key` header (a new UUID for each entry), and
+  repeat the same request with the same key. The first request is answered with
+  201, a repeated one with 200 and the entry of the first. The same key with
+  another body or issue is a 422, and a 410 means that the entry was logged but
+  has been deleted or moved since. A refused entry (422) does not use up its key.
+  A repeated request still needs access: a 403 or 404 does not tell whether the
+  first one was logged.
+  Send `spent_on` yourself, since the default is the day the request arrives.
+  Keys belong to one user and are kept for at least 90 days. Look for
+  `time_entry_idempotency_key` in the capabilities: an older server ignores the
+  header and logs the time again.
 
 Planned (tracked in issues): a read-only OGC API - Features endpoint (#11),
 and - each gated on real-world demand or evidence - a server-side project
