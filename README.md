@@ -49,7 +49,7 @@ integration contract on top:
    bundle install
    ```
 
-3. Run the plugin's migrations (required: the live-location contract adds a
+3. Run the plugin's migrations, also after each update (required: the live-location contract adds a
    `users.geom_updated_on` column, and both location endpoints fail without
    it; the `gtt_sync_time_entry_keys` table is needed for time entries that
    carry an `Idempotency-Key`):
@@ -191,12 +191,16 @@ A few details matter for client authors:
   was logged. Send an `Idempotency-Key` header (a new UUID for each entry), and
   repeat the same request with the same key. The first request is answered with
   201, a repeated one with 200 and the entry of the first. The same key with
-  another body or issue is a 422, and a 410 means that the entry was logged but
-  has been deleted or moved since. A refused entry (422) does not use up its key.
+  another entry or issue is a 422, and a 410 means that the entry was logged but
+  has been deleted or moved since, or belongs to someone else now. Only Redmine's
+  own fields of a time entry are compared, not those another plugin adds. A key
+  has 1 to 255 printable ASCII characters without spaces; any other is a 400.
+  Until the plugin's migrations have been run, a request with a key is a 503. A refused entry (422) does not use up its key.
   A repeated request still needs access: a 403 or 404 does not tell whether the
   first one was logged.
   Send `spent_on` yourself, since the default is the day the request arrives.
-  Keys belong to one user and are kept for at least 90 days. Look for
+  Keys belong to one user and are kept for at least 90 days; older ones are
+  deleted when a later entry is saved with a key. Look for
   `time_entry_idempotency_key` in the capabilities: an older server ignores the
   header and logs the time again.
 
