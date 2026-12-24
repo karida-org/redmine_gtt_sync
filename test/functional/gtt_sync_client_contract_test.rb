@@ -264,6 +264,20 @@ class GttSyncClientContractTest < Redmine::IntegrationTest
     end
   end
 
+  test 'logging time again with the same key returns the first entry' do
+    headers = @headers.merge('Idempotency-Key' => SecureRandom.uuid)
+    answers = [201, 200].map do |status|
+      post '/gtt_sync/issues/2/time_entries', headers: headers, as: :json, params: {
+        hours: 1.5, activity_id: 9, spent_on: '2026-01-02', comments: 'Site visit'
+      }
+      assert_response status, response.body
+      response.parsed_body
+    end
+    assert_shape TIME_ENTRY, answers.first
+    assert_equal answers.first, answers.last
+    assert_equal true, fetch('capabilities')['capabilities']['time_entry_idempotency_key']
+  end
+
   test 'capabilities' do
     report = fetch('capabilities')
     assert_shape({ 'plugin' => 'redmine_gtt_sync', 'version' => String,
