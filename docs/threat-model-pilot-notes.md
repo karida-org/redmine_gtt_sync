@@ -162,45 +162,38 @@ Written in the bank's style, as candidates for the next version of the bank.
 
 ## Candidate issues kept out of the model
 
-Numbers 11 and 12 are filed as issues #104 and #105; the others are not
-filed yet. Number 10 is done; 2 and 5 were confirmed by Q17 and Q16,
-and 11 and 12 by the wave 1 answers.
+Done, with the change that settled them:
 
-1. The README links the repository of a client that is not public. Link to
-   public documentation instead, or name the client without a link.
-2. The comment on `integration_allowed_globally?` says
-   `Project.allowed_to_condition` ignores OAuth scopes; Redmine 6.1 applies
-   them. Correct the comment or name the version it describes (Q17).
-3. The comment in `publish_location` that the scope check "restores nothing
-   for an admin token" is true only for tokens with the `admin` scope.
-4. The `SCOPES` comment in `lib/redmine_gtt_sync/oauth.rb` says scopes gate
-   access even for an administrator; that is wrong for a token with the
-   `admin` scope.
-5. `main` has no branch protection and no ruleset (Q16).
-6. A comment in `.github/workflows/test.yml` describes the repository as
-   private; it is public.
-7. Hardening to consider: the user-locations list includes home locations
-   from user profiles with `last_heard: null`; say so in the README or make
-   it opt-in (Q10).
-8. No rate limiting and no cap on bundle size; paging of bundles is already
-   tracked in an issue (Q8).
-9. `view_user_locations` has no restriction that keeps it from being granted
-   to the Anonymous role (Q2).
-10. Add a `SECURITY.md` that links the model once wave 1 is answered (Q5).
-    Done with wave 1.
-11. Filed as #104. Restrict the contract routes to JSON. They keep Rails' optional format
-    suffix, so `.html` turns a request into a session-authenticated one
-    without token scopes. The maintainer does not want this path (Q6).
-    `format: false` or a JSON-only constraint on the routes would close it.
-    Confirm the behaviour on a test instance first, then remove the §1.12
-    entry `format-suffix-session-auth`.
-12. Filed as #105. Scope the `use_gtt_sync` check per project on location publishing and
-    the Connect page. Today it checks all of the user's roles, so a Non
-    member grant opens both to every signed-in user, without any project
-    enabling the module. The maintainer says this is not intended (Q2).
-    Remove the §1.12 entry `per-project-gate-on-global-routes` when fixed.
-13. Answer 400, not 500, for a structured `from` or `to` on the time-entry
-    list. `parse_iso_date` rescues only `ArgumentError`, so a request such as
-    `from[]=2026-01-01` raises a `TypeError` from `Date.iso8601`. Rescue
-    `TypeError` too, or reject non-string values first, and add a request
-    test. No query is widened, so this is a correctness fix.
+- 1: the README no longer links a repository that is not public.
+- 2, 3 and 4: the code comments are corrected, and name the `admin` scope as the
+  exception to token scopes.
+- 6: the workflow comment about a private repository is gone.
+- 10: `SECURITY.md` was added with wave 1.
+- 11 (issue #104): the contract routes answer JSON only.
+- 12 (issue #105): publishing a location and the Connect page need
+  `use_gtt_sync` on a project that enables the module.
+- 13: every address parameter must be one plain value; anything else is a 400.
+
+Open, for the maintainer to decide:
+
+- 5: `main` has no branch protection and no ruleset (Q16).
+- 7: the user-locations list includes home locations from user profiles, with
+  `last_heard: null`. Say so in the README, or make it opt-in (Q10).
+- 8: no rate limiting and no cap on bundle size. The README now names both as
+  the server's task; paging of bundles is tracked in issue #35 (Q8).
+- 9: nothing keeps `view_user_locations` from being granted to the Anonymous
+  role (Q2).
+
+## Correction of 2026-12-24
+
+A code review compared the accepted model with the code. The three points left
+over from the review of the first model were settled like this:
+
+- **Authorization**: the model now says what happens to a credential Redmine
+  does not accept (401), to a token without a needed scope (403), and who may
+  open the Connect page (administrators as well).
+- **Input size**: the plugin does not limit the size of a request body, and the
+  cross-project routes also grow with the number of projects. Both are stated.
+- **Timing**: the ten-second delay, the clocks of the application servers,
+  open transactions and daylight saving time are now one set of
+  assumptions in §1.5, and `change-feed-at-least-once` names what voids it.
