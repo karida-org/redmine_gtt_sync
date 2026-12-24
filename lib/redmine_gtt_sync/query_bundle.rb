@@ -43,6 +43,7 @@ module RedmineGttSync
         project_dir(project, base).merge('can_add_issues' => creatable_ids.include?(project.id))
       end
       {
+        'user' => RedmineGttSync.answered_user(user),
         'issues' => {
           'point' => ProjectBundle.collection(grouped['point']),
           'line' => ProjectBundle.collection(grouped['line']),

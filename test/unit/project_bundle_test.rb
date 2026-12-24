@@ -9,7 +9,7 @@ class RedmineGttSyncProjectBundleTest < ActiveSupport::TestCase
   setup do
     # The acting user the per-feature editable flag is resolved for; the fake
     # issues answer attributes_editable? themselves, so any user object works.
-    @viewer = stub
+    @viewer = stub(id: 7, logged?: true)
   end
 
   def factory

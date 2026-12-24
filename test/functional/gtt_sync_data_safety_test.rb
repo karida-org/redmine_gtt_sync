@@ -200,6 +200,29 @@ class GttSyncDataSafetyTest < Redmine::IntegrationTest
     assert_equal [], response.parsed_body['known_ids']
   end
 
+  test 'an answer to the anonymous user can be told from one to a signed-in user' do
+    # With the integration open to the public, a request that loses its
+    # credentials is not an error, and its known_ids is the shorter public list.
+    Role.anonymous.add_permission!(:use_gtt_sync)
+    Issue.find(1).update_columns(is_private: true, author_id: 2)
+    key = { 'X-Redmine-API-Key' => User.find(2).api_key }
+
+    [FEED, '/gtt_sync/bundle', '/gtt_sync/projects/ecookbook/bundle'].each do |path|
+      get path, headers: key
+      assert_equal({ 'id' => 2, 'logged_in' => true }, response.parsed_body['user'], path)
+
+      get path
+      assert_response :success, path
+      assert_equal({ 'id' => User.anonymous.id, 'logged_in' => false },
+                   response.parsed_body['user'], path)
+    end
+
+    get FEED, headers: key
+    assert_includes response.parsed_body['known_ids'], 1
+    get FEED
+    assert_not_includes response.parsed_body['known_ids'], 1
+  end
+
   # --- from a bundle to the feed ---
 
   test 'a bundle carries the token its first feed request starts from' do

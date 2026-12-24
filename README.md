@@ -168,7 +168,9 @@ A few details matter for client authors:
   of a closed project leave it too, because Redmine takes `use_gtt_sync` away
   there. If the integration is open to anonymous users, a request that loses its
   credentials on the way gets the shorter list of an anonymous user, so make
-  sure that your proxy passes them on. The feed of one project leaves out its
+  sure that your proxy passes them on. The feed and both bundles say in `user`
+  (`id`, `logged_in`) whose view they show: remove nothing when that is not the
+  account you signed in with. An older server does not send the key. The feed of one project leaves out its
   subprojects, although a bundle with a saved query may contain them. Fetch
   ids you do not hold (`GET /gtt_sync/issues?ids=`): an old issue can become
   visible, through a new membership for example, without being changed, and then

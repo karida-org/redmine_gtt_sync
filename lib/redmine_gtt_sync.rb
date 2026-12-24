@@ -27,6 +27,14 @@ module RedmineGttSync
     Project.allowed_to(user, :use_gtt_sync).exists?
   end
 
+  # Whose view a feed page or bundle shows. A request that lost its credentials
+  # on the way can still get a valid answer, as the anonymous user, and it then
+  # lists only what the public sees. A client compares this with the account it
+  # signed in with before it removes anything.
+  def self.answered_user(user)
+    { 'id' => user.id, 'logged_in' => user.logged? }
+  end
+
   # Who gets the Connect page and its menu entry: everyone who can use the
   # integration, plus administrators, who set it up before any project has the
   # module enabled.
