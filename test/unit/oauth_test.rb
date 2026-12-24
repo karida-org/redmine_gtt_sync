@@ -3,6 +3,8 @@
 require File.expand_path('../../test_helper', __FILE__)
 
 class RedmineGttSyncOAuthTest < ActiveSupport::TestCase
+  include GttSyncNoOauthApplications
+
   def test_zeitwerk_resolves_oauth_rb_to_the_acronym_constant
     # Redmine's plugin loader adds plugin lib/ as an eager load path, so Zeitwerk
     # derives this module's name from the filename. Without the inflection
@@ -144,6 +146,26 @@ class RedmineGttSyncOAuthTest < ActiveSupport::TestCase
     assert_equal first.id, second.id
     assert_equal RedmineGttSync::OAuth::SCOPES.join(' '), second.scopes.to_s
     assert_equal RedmineGttSync::OAuth::QTASK_REDIRECT_URI, second.redirect_uri
+  end
+
+  def test_ensure_always_picks_the_same_of_two_apps_with_the_same_name
+    # Redmine lets an administrator register the same name twice. Without a
+    # fixed order the database may return either one, so a second click could
+    # change a different application than the first.
+    older, newer = Array.new(2) do
+      Doorkeeper::Application.create!(
+        name: RedmineGttSync::OAuth::QTASK_APP_NAME, scopes: 'view_issues',
+        redirect_uri: 'http://127.0.0.1:7070/', confidential: false
+      )
+    end
+    # An update moves the row, which changes the order PostgreSQL returns.
+    older.update!(redirect_uri: 'http://127.0.0.1:9999/')
+    2.times { assert_equal older.id, RedmineGttSync::OAuth.ensure_qtask_application.id }
+    assert_equal 'view_issues', newer.reload.scopes.to_s
+
+    # The one the settings advertise comes first: clients are signed in with it.
+    Setting.plugin_redmine_gtt_sync = { 'oauth_application_uid' => newer.uid }
+    assert_equal newer.id, RedmineGttSync::OAuth.ensure_qtask_application.id
   end
 
   def test_ensure_ignores_a_confidential_app_of_the_same_name

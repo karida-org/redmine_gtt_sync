@@ -3,7 +3,9 @@
 require File.expand_path('../../test_helper', __FILE__)
 
 class RedmineGttSyncCapabilitiesTest < ActiveSupport::TestCase
-  def setup
+  include GttSyncNoOauthApplications
+
+  setup do
     @report = RedmineGttSync::Capabilities.report
   end
 

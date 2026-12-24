@@ -80,18 +80,23 @@ module RedmineGttSync
     # redirect + scopes brought back in line (this is also how the scope list
     # stays current as it grows); never touches a confidential app of that name.
     def ensure_qtask_application
-      ensure_public_application(QTASK_APP_NAME, QTASK_REDIRECT_URI)
+      ensure_public_application(QTASK_APP_NAME, QTASK_REDIRECT_URI, 'oauth_application_uid')
     end
 
     # The mobile counterpart of ensure_qtask_application, with the same
     # idempotent reconcile semantics.
     def ensure_mobile_application
-      ensure_public_application(MOBILE_APP_NAME, MOBILE_REDIRECT_URI)
+      ensure_public_application(MOBILE_APP_NAME, MOBILE_REDIRECT_URI,
+                                'oauth_mobile_application_uid')
     end
 
-    def ensure_public_application(name, redirect_uri)
-      app = Doorkeeper::Application.where(confidential: false)
-                                   .find_or_initialize_by(name: name)
+    def ensure_public_application(name, redirect_uri, setting_key)
+      # Nothing stops an administrator from registering the name twice, and every
+      # run has to update the same record: the one that is advertised now, or
+      # else the oldest.
+      apps = Doorkeeper::Application.where(confidential: false, name: name).order(:id)
+      selected = Setting.plugin_redmine_gtt_sync[setting_key].presence
+      app = (selected && apps.find_by(uid: selected)) || apps.first_or_initialize
       app.redirect_uri = redirect_uri
       app.scopes = SCOPES.join(' ')
       app.confidential = false

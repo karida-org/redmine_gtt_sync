@@ -6,13 +6,10 @@ require_relative '../../app/controllers/gtt_sync_connect_controller'
 # The user-facing Connect QGIS page: login required, shows details to any
 # logged-in user, and serves the QGIS config only when a client_id is advertised.
 class GttSyncConnectControllerTest < ActionController::TestCase
+  include GttSyncNoOauthApplications
+
   fixtures :projects, :users, :email_addresses, :roles, :members, :member_roles,
            :enabled_modules
-
-  def teardown
-    Setting.plugin_redmine_gtt_sync = { 'oauth_application_uid' => '' }
-    Doorkeeper::Application.where(name: RedmineGttSync::OAuth::QTASK_APP_NAME).destroy_all
-  end
 
   test 'requires login' do
     get :show
