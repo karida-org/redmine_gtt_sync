@@ -3,8 +3,8 @@
 Synchronize Redmine GTT issues with external applications and services.
 
 `redmine_gtt_sync` is the open server-side contract that external clients use
-to read and write GTT geometry: [QTask](https://github.com/karida-org/qtask)
-for QGIS, QField, and other OGC clients. It builds on
+to read and write GTT geometry: QTask for QGIS, the Georeport mobile app,
+QField, and other clients. It builds on
 [`redmine_gtt`](https://github.com/gtt-project/redmine_gtt) and never
 duplicates its geometry storage or base geo API.
 
@@ -93,10 +93,23 @@ API-key authentication also works on every endpoint; OAuth is the recommended
 path because users sign in with their own account and tokens carry
 least-privilege scopes.
 
-Run the server in a time zone without daylight saving time (UTC is the usual
-choice for containers). Redmine stores timestamps in the server's local time, so
-where clocks go back in autumn one hour repeats, and the change feed can miss
-issues that change during the second pass.
+Things the plugin leaves to the server it runs on:
+
+- **Request limits**: it has no rate limit, no limit on the size of a request
+  body, and no paging for bundles. A bundle is built in memory as a whole, so its
+  time and memory grow with the number of issues. Set limits in the web server or
+  proxy in front of Redmine.
+- **Clocks**: keep the clocks of the application servers in step (NTP). The
+  change feed holds back the last ten seconds; clocks that differ by more than
+  that can make it miss or delay changes.
+- **Database role**: let all Redmine processes connect with the same database
+  role. The feed looks for transactions that are still writing, and PostgreSQL
+  shows a role only its own. Leave PostgreSQL's `track_activities` setting on,
+  which is the default.
+- **Time zone**: run in one without daylight saving time (UTC is the usual choice
+  for containers). Redmine stores timestamps in the server's local time, so where
+  clocks go back in autumn one hour repeats, and the change feed can miss issues
+  that change during the second pass.
 
 ## Endpoints
 

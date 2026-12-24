@@ -17,9 +17,10 @@ module RedmineGttSync
     # private), set the issue Private flag, read GTT styling, and pass the
     # gtt_sync integration gate.
     #
-    # Over OAuth, Redmine gates permissions by the token's scopes even for an
-    # admin (effective = role permissions & token scopes, see
-    # Role#allowed_permissions), so each write feature needs its scope:
+    # Over OAuth, Redmine gates permissions by the token's scopes (effective =
+    # role permissions & token scopes, see Role#allowed_permissions), so each
+    # write feature needs its scope. This holds for an administrator too, unless
+    # the token carries Redmine's `admin` scope, which this list leaves out:
     # - edit_project gates the project-boundary write (QTask's PUT
     #   /projects/:id.json with the redmine_gtt geojson safe-attribute); without
     #   it a boundary save is refused over OAuth even for a user who may edit the
