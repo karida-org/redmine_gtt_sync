@@ -85,6 +85,13 @@ integration contract on top:
    clicking a set-up button again reconciles the managed application back to
    the plugin defaults, including its redirect list, so re-apply custom
    redirects after a repair run.
+   When an update of the plugin adds a scope, click each set-up button you have
+   used before once more, and let users sign in again: applications and tokens
+   keep the scopes they were created with. Until then everything works as before,
+   without the features the new scope is for. The button also resets custom
+   redirects and a narrowed scope list, as described above. An application that
+   you registered by hand needs the scope added to it, and has to be selected here
+   for clients to ask for it.
 6. **Point users at the Connect page**: the *Connect* item in the top menu
    (visible to users who hold the permission in a project that has the module
    enabled, and to administrators) shows the instance

@@ -31,6 +31,10 @@ module RedmineGttSync
     #   panel's note features (add, see, and mark private), and
     #   edit_issue_notes/edit_own_issue_notes for editing or clearing
     #   (= deleting) a note via the stock PUT /journals/:id write.
+    # - edit_own_issues is a permission of its own, not a part of edit_issues: a
+    #   role that may edit only its own issues needs this scope to edit them.
+    # - manage_issue_relations gates creating and removing relations through the
+    #   stock issue_relations API. Without it Redmine refuses every such write.
     # - delete_issues gates issue deletion.
     # - view_time_entries gates the own-entries index and log_time gates the
     #   time-entry create; over OAuth both apply on top of the user's role,
@@ -45,7 +49,9 @@ module RedmineGttSync
       view_issues
       add_issues
       edit_issues
+      edit_own_issues
       delete_issues
+      manage_issue_relations
       set_issues_private
       add_issue_notes
       edit_issue_notes
@@ -58,6 +64,14 @@ module RedmineGttSync
       use_gtt_sync
       view_user_locations
     ].freeze
+
+    # Scopes that joined the list later. Without a selected application nobody
+    # knows whether the one in use, registered by hand, has them, and Redmine
+    # refuses a sign-in that asks for a scope its application lacks. QTask offers
+    # to sign in again as soon as the advertised list changes, so advertising them
+    # there would break connections that work.
+    ADDED_SCOPES = %w[edit_own_issues manage_issue_relations].freeze
+    SCOPES_WITHOUT_APPLICATION = (SCOPES - ADDED_SCOPES).freeze
 
     # The managed public client QTask uses: Authorization Code + PKCE, loopback
     # redirect on QGIS's default OAuth port, no client secret.
@@ -195,13 +209,13 @@ module RedmineGttSync
     # invalid_scope (the failure mode when the app's allowlist and the requested
     # scopes drift), and an admin who narrows the app's scopes simply gates the
     # matching QTask features off - the app's allowlist is the source of truth.
-    # Falls back to the full recommended set (all granted) when no app is
+    # Falls back to SCOPES_WITHOUT_APPLICATION (all granted) when no app is
     # advertised (manual setup) or the client_id can't be resolved.
     def scope_status(client_id)
-      return { granted: SCOPES, ungranted: [] } if client_id.blank?
+      return { granted: SCOPES_WITHOUT_APPLICATION, ungranted: [] } if client_id.blank?
 
       app = Doorkeeper::Application.where(confidential: false).find_by(uid: client_id)
-      return { granted: SCOPES, ungranted: [] } unless app
+      return { granted: SCOPES_WITHOUT_APPLICATION, ungranted: [] } unless app
 
       permitted = app.scopes.to_a.map(&:to_s)
       { granted: SCOPES & permitted, ungranted: SCOPES - permitted }
