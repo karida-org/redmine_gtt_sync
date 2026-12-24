@@ -100,7 +100,8 @@ class RedmineGttSyncCapabilitiesTest < ActiveSupport::TestCase
     base = "#{Setting.protocol}://#{Setting.host_name}"
     assert_equal "#{base}/oauth/authorize", oauth[:authorize_url]
     assert_equal "#{base}/oauth/token", oauth[:token_url]
-    assert_equal RedmineGttSync::OAuth::SCOPES, oauth[:scopes]
+    # No application is selected here.
+    assert_equal RedmineGttSync::OAuth::SCOPES_WITHOUT_APPLICATION, oauth[:scopes]
     # The integration gate scope must be advertised, else a scoped token 403s.
     assert_includes oauth[:scopes], 'use_gtt_sync'
     assert_includes oauth[:scopes], 'view_issues'

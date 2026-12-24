@@ -45,13 +45,21 @@ class RedmineGttSyncOAuthTest < ActiveSupport::TestCase
     assert_not RedmineGttSync::OAuth.advertisement(base, client_id: '').key?(:client_id)
   end
 
-  def test_advertisement_falls_back_to_full_scopes_without_a_resolvable_app
+  # The list that clients of an application registered by hand sign in with. It
+  # must not grow: such an application lacks a new scope, and asking for it makes
+  # Redmine refuse the sign-in.
+  SCOPES_OF_0_6 = %w[
+    view_project search_project edit_project view_issues add_issues edit_issues
+    delete_issues set_issues_private add_issue_notes edit_issue_notes
+    edit_own_issue_notes view_private_notes set_notes_private view_time_entries
+    log_time view_gtt_settings use_gtt_sync view_user_locations
+  ].freeze
+
+  def test_advertisement_keeps_the_old_scopes_without_a_resolvable_app
     base = 'https://demo.example.org'
-    # No app advertised, and a client_id that resolves to no public app, both
-    # advertise the full recommended set (manual-setup fallback).
-    assert_equal(RedmineGttSync::OAuth::SCOPES,
-                 RedmineGttSync::OAuth.advertisement(base)[:scopes])
-    assert_equal(RedmineGttSync::OAuth::SCOPES,
+    # No app advertised, and a client_id that resolves to no public app.
+    assert_equal(SCOPES_OF_0_6, RedmineGttSync::OAuth.advertisement(base)[:scopes])
+    assert_equal(SCOPES_OF_0_6,
                  RedmineGttSync::OAuth.advertisement(base, client_id: 'nope')[:scopes])
   end
 
@@ -98,9 +106,9 @@ class RedmineGttSyncOAuthTest < ActiveSupport::TestCase
     status = RedmineGttSync::OAuth.scope_status(app.uid)
     assert_equal narrowed, status[:granted]
     assert_equal %w[delete_issues], status[:ungranted]
-    # No app -> everything granted, nothing ungranted.
+    # No app -> the list from before scopes were added, nothing ungranted.
     none = RedmineGttSync::OAuth.scope_status(nil)
-    assert_equal RedmineGttSync::OAuth::SCOPES, none[:granted]
+    assert_equal SCOPES_OF_0_6, none[:granted]
     assert_empty none[:ungranted]
   end
 
