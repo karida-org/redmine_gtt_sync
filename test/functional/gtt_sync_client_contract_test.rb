@@ -207,10 +207,12 @@ class GttSyncClientContractTest < Redmine::IntegrationTest
   end
 
   test 'all-projects bundle' do
+    Project.find(1).children.first.tap { |child| child.issues.destroy_all }.enable_module!(:gtt_sync)
+    project = { '@id' => String, 'id' => ID, 'identifier' => String, 'name' => String,
+                'has_boundary' => FLAG, 'can_add_issues' => FLAG }
     assert_shape({ 'issues' => { 'point' => PLACED, 'line' => EMPTY,
                                  'polygon' => EMPTY, 'unplaced' => [SUMMARY] },
-                   'projects' => [{ '@id' => String, 'id' => ID, 'identifier' => String,
-                                    'name' => String, 'has_boundary' => FLAG }],
+                   'projects' => [project], 'projects_without_issues' => [project],
                    'project_boundary' => EMPTY,
                    'next_since' => CURSOR }, fetch('bundle'))
   end

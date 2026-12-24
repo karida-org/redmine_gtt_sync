@@ -157,6 +157,7 @@ class GttSyncController < ApplicationController
     return unless integration_allowed_globally?
 
     next_since = RedmineGttSync::ChangeFeed.starting_token
+    readable = nil
     issues =
       if params[:query_id].present?
         # A saved query runs across all projects it spans; gate the resulting
@@ -167,11 +168,13 @@ class GttSyncController < ApplicationController
         # All projects, no query: push the use_gtt_sync gate into the DB - only
         # issues from projects the user may integrate with - rather than loading
         # every visible issue instance-wide and filtering in Ruby.
+        readable = readable_projects
         Issue.visible.where(project_id: gtt_sync_project_ids).to_a
       end
     preload_issue_associations(issues)
     render json: RedmineGttSync::QueryBundle.build(
-      issues, base_url: canonical_base_url, user: User.current
+      issues, base_url: canonical_base_url, user: User.current,
+              readable: readable, creatable_ids: creatable_project_ids
     ).merge('next_since' => next_since)
   rescue ActiveRecord::RecordNotFound
     render json: { error: 'Query not found' }, status: :not_found
@@ -455,6 +458,23 @@ class GttSyncController < ApplicationController
   # stale within a request lifecycle that changes memberships (tests do).
   def gtt_sync_project_ids
     Project.allowed_to(User.current, :use_gtt_sync).ids
+  end
+
+  # The projects whose bundle this user could load one by one, by name: the same
+  # two permissions, and view_project, without which a token finds no project.
+  def readable_projects
+    return [] unless token_carries?(:view_project)
+
+    Project.allowed_to(User.current, :view_issues)
+           .where(id: gtt_sync_project_ids).order(:name, :id).to_a
+  end
+
+  # Where the user may create issues. The token is asked as well, because some
+  # Redmine versions leave its scopes out of Project.allowed_to.
+  def creatable_project_ids
+    return [] unless token_carries?(:add_issues)
+
+    Project.allowed_to(User.current, :add_issues).ids.to_set
   end
 
   # The gate of the cross-project branches (no project_id / no query). They
