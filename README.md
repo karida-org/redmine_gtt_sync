@@ -85,7 +85,8 @@ integration contract on top:
    the plugin defaults, including its redirect list, so re-apply custom
    redirects after a repair run.
 6. **Point users at the Connect page**: the *Connect* item in the top menu
-   (visible to users who hold the permission somewhere) shows the instance
+   (visible to users who hold the permission in a project that has the module
+   enabled, and to administrators) shows the instance
    URL, client id, and scopes, and serves a downloadable QGIS OAuth2 config.
 
 API-key authentication also works on every endpoint; OAuth is the recommended
@@ -94,7 +95,8 @@ least-privilege scopes.
 
 ## Endpoints
 
-All endpoints return JSON and respect the access rules above.
+All endpoints return JSON and respect the access rules above. The `.json` suffix
+is optional; any other suffix is a 404.
 
 | Endpoint | Purpose |
 | --- | --- |
@@ -112,6 +114,9 @@ All endpoints return JSON and respect the access rules above.
 
 A few details matter for client authors:
 
+- **Errors**: a request the server cannot read (a list where one value is
+  expected, a malformed date or token) is a 400 with an `error` message. A
+  write that Redmine refuses is a 422 with a list of `errors`.
 - **Nothing leaks**: ids the user may not see are omitted (batch) or answered
   with 404 (single), so existence is never revealed.
 - **The editing contract is advertised, and enforced**: `editable` flags and

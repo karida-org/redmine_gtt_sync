@@ -6,7 +6,8 @@ require_relative '../../app/controllers/gtt_sync_connect_controller'
 # The user-facing Connect QGIS page: login required, shows details to any
 # logged-in user, and serves the QGIS config only when a client_id is advertised.
 class GttSyncConnectControllerTest < ActionController::TestCase
-  fixtures :users, :email_addresses
+  fixtures :projects, :users, :email_addresses, :roles, :members, :member_roles,
+           :enabled_modules
 
   def teardown
     Setting.plugin_redmine_gtt_sync = { 'oauth_application_uid' => '' }
@@ -43,6 +44,7 @@ class GttSyncConnectControllerTest < ActionController::TestCase
     # jsmith is a member of project 1 via role 1; grant that role use_gtt_sync so
     # he clears the access gate but is still a non-admin viewer.
     Role.find(1).add_permission!(:use_gtt_sync)
+    Project.find(1).enable_module!(:gtt_sync)
     @request.session[:user_id] = 2
     get :show
     assert_response :success
