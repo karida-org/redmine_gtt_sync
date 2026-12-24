@@ -48,8 +48,12 @@ module RedmineGttSync
       time_part, id_part = value.split('/', 2)
       return nil unless id_part.nil? || id_part.match?(/\A\d+\z/)
 
-      time = Time.iso8601(time_part)
+      # In UTC, and two days inside the accepted years, so that no offset or
+      # server time zone moves the value out of what PostgreSQL can compare.
+      time = Time.iso8601(time_part).utc
       return nil unless RequestParams::YEARS.cover?(time.year)
+
+      time = time.clamp(Time.utc(1, 1, 3), Time.utc(9999, 12, 29))
 
       # No issue has an id past the column's own range, and PostgreSQL raises
       # on a larger number instead of comparing it.

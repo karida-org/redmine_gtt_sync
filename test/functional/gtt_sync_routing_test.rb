@@ -93,6 +93,7 @@ class GttSyncRoutingTest < Redmine::IntegrationTest
     '/gtt_sync/projects/a%00b/user_locations',
     '/gtt_sync/changes?since=999999-01-01T00:00:00Z',
     '/gtt_sync/changes?since=-9999-01-01T00:00:00Z',
+    '/gtt_sync/changes?since=0001-01-01T00:00:00%2B09:00',
     '/gtt_sync/changes?since=2026-01-01T00:00:00Z/99999999999999999999999999',
     '/gtt_sync/changes?since=2026-01-01T00:00:00Z/0x1',
     '/gtt_sync/changes?since[]=2026-01-01T00:00:00Z',
@@ -124,6 +125,8 @@ class GttSyncRoutingTest < Redmine::IntegrationTest
     payloads = [
       { time_entry: 'x' }, { time_entry: [1] }, { time_entry: 5 },
       valid.merge(hours: [1]), valid.merge(hours: { a: 1 }), valid.merge(hours: '1e999'),
+      valid.merge(hours: "#{'9' * 400}h"), valid.merge(hours: ('9' * 400).to_i),
+      valid.merge(hours: 1e307), valid.merge(custom_field_values: { '1' => { a: 1 } }),
       valid.merge(activity_id: [1]), valid.merge(spent_on: ['2026-01-01']),
       valid.merge(spent_on: '-9999-01-01'), valid.merge(spent_on: '9999999-01-01'),
       valid.merge(comments: ['a']), valid.merge(comments: "a\u0000b"),
@@ -138,6 +141,39 @@ class GttSyncRoutingTest < Redmine::IntegrationTest
         assert_response :bad_request, payload.inspect
         assert response.parsed_body['error'].present?, payload.inspect
       end
+    end
+  end
+
+  test 'the first and the last accepted time are readable in every time zone' do
+    # Some clients send the smallest time they know for "from the beginning".
+    ['UTC', 'Asia/Tokyo', 'America/Los_Angeles'].each do |zone|
+      Time.use_zone(zone) do
+        %w[0001-01-01T00:00:00Z 9999-12-31T23:59:59Z].each do |time|
+          get "/gtt_sync/changes?since=#{time}", headers: @headers
+          assert_response :success, "#{zone} #{time}"
+        end
+      end
+    end
+  end
+
+  test 'a text too long to be a date is a validation message, not an error' do
+    post '/gtt_sync/issues/1/time_entries',
+         params: { hours: 1, activity_id: 9, spent_on: '1' * 200 },
+         headers: @headers, as: :json
+
+    assert_response :unprocessable_entity
+  end
+
+  # An unknown token is Redmine's to judge: the answer is its validation
+  # message, not a 400 about the shape.
+  test 'the token object of a file field reaches Redmine' do
+    field = TimeEntryCustomField.create!(name: 'Receipt', field_format: 'attachment')
+    [{ custom_fields: [{ id: field.id, value: { token: '1.none' } }] },
+     { custom_field_values: { field.id.to_s => { token: '1.none' } } }].each do |fields|
+      post '/gtt_sync/issues/1/time_entries',
+           params: { hours: 1, activity_id: 9 }.merge(fields), headers: @headers, as: :json
+      assert_response :unprocessable_entity
+      assert_equal ['Receipt is invalid'], response.parsed_body['errors']
     end
   end
 

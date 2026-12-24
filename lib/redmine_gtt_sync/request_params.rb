@@ -62,28 +62,38 @@ module RedmineGttSync
         return 'custom_field_values must be an object keyed by custom field id'
       end
 
-      values = Array(list).map { |item| item[:value] } + (map.presence&.values || [])
-      'a custom field value must be text or a list of texts' unless values.all? { |v| custom_value?(v) }
+      pairs = Array(list).map { |item| [item[:id], item[:value]] } + map.presence&.to_unsafe_h.to_a
+      return if pairs.all? { |id, value| custom_value?(value) || file_value?(id, value) }
+
+      'a custom field value must be text or a list of texts'
     end
 
     def custom_value?(value)
       value.is_a?(Array) ? value.all? { |item| scalar?(item) } : scalar?(value)
     end
 
-    # Text such as "1:30" or "abc" is Redmine's to parse or refuse; only a
-    # number too large for a float has to be stopped here.
-    def finite?(value)
-      number = value.is_a?(String) ? Float(value, exception: false) : value
-      !number.is_a?(Float) || number.finite?
+    # A file field takes an object instead: { token: } of an upload.
+    def file_value?(custom_field_id, value)
+      return false unless value.respond_to?(:values) && value.values.all? { |item| scalar?(item) }
+
+      TimeEntryCustomField.where(field_format: 'attachment').exists?(id: id(custom_field_id))
     end
 
-    # Text that is no date at all passes: Redmine answers that with its own
-    # validation message.
+    # Text such as "1:30" or "abc" is Redmine's to parse or refuse; only a
+    # number too large for a float has to be stopped here. Redmine rounds hours
+    # to minutes, so the number has to fit as minutes too.
+    def finite?(value)
+      number = value.is_a?(String) ? value.to_hours : value
+      !number.is_a?(Numeric) || (number.to_f * 60).finite?
+    end
+
+    # Text that is no date at all, or too long for one, passes: Redmine answers
+    # that with its own validation message.
     def storable_date?(value)
       return true if value.blank?
 
       YEARS.cover?(Date.parse(value.to_s).year)
-    rescue Date::Error
+    rescue ArgumentError
       true
     end
   end
