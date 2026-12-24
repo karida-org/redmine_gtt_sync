@@ -1,11 +1,11 @@
 # threat-model.yaml: derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: redmine_gtt_sync
-prose_version: threat-model.md@sha256:7dd775de72666dad745a35fba915cd537bfd1743e69bd78bacb8c74a54de7bea
+prose_version: threat-model.md@sha256:b4848656200e386659429531c0d7c18c395092b919bd2d0023726003ec609814
 model_status: accepted
 triage_policy: strict
 confidence:
-  documented: 194
+  documented: 202
   maintainer: 63
   inferred: 0
   assumption: 0
@@ -151,10 +151,10 @@ host_side_effects:
   - time-entries
   - user-locations
   - oauth-setup
-  conditions: time entries via TimeEntry#save; the caller's users.geom and geom_updated_on via update_columns; Doorkeeper applications and plugin settings by administrators; one migration adding users.geom_updated_on
+  conditions: time entries via TimeEntry#save; the caller's users.geom and geom_updated_on via update_columns; Doorkeeper applications and plugin settings by administrators; one migration adding users.geom_updated_on; a second migration creates gtt_sync_time_entry_keys, where a time entry sent with an Idempotency-Key adds one row (user id, key, SHA-256 hash of the request, entry id, time); rows older than 90 days are deleted when a later entry is saved with a key
   provenance:
     kind: documented
-    source: lib/redmine_gtt_sync/user_locations.rb publish comment
+    source: lib/redmine_gtt_sync/user_locations.rb publish comment; app/models/gtt_sync_time_entry_key.rb class comment; README.md, Endpoints
 - effect: filesystem
   stance: present
   components:
@@ -345,6 +345,14 @@ entry_points:
     provenance:
       kind: documented
       source: app/controllers/gtt_sync_controller.rb create_time_entry comment
+  - name: idempotency-key-header-optional-1-to
+    attacker_controllable: true
+    control_kinds:
+    - data
+    caller_must_enforce: 'none: time-entry-repeat-safe'
+    provenance:
+      kind: documented
+      source: README.md, Endpoints; app/models/gtt_sync_time_entry_key.rb class comment
 - id: post-gtt-sync-users-me-location
   component: user-locations
   parameters:
@@ -694,7 +702,7 @@ contract_dimensions:
 - component: time-entries
   dimension: failure-atomicity
   status: claimed
-  conditions: a create is one save; a validation failure writes nothing
+  conditions: a create is one save, or one transaction with its Idempotency-Key; a validation failure writes nothing
   property_id: own-data-writes-and-reads
   provenance:
     kind: documented
@@ -723,18 +731,20 @@ contract_dimensions:
     source: lib/redmine_gtt_sync/time_entries.rb entry_hash comment
 - component: time-entries
   dimension: reference-lifecycle
-  status: not-applicable
-  conditions: no handles
+  status: claimed
+  conditions: an Idempotency-Key is kept for at least 90 days; when its entry was deleted, moved to another project or given to another user, a repeat answers 410 and logs nothing
+  property_id: time-entry-repeat-safe
   provenance:
     kind: documented
-    source: lib/redmine_gtt_sync/time_entries.rb module comment
+    source: README.md, Endpoints
 - component: time-entries
   dimension: concurrency-reentrancy
-  status: not-applicable
-  conditions: each create is independent
+  status: claimed
+  conditions: creates without an Idempotency-Key are independent; of several at the same time with one key, a unique index lets one log the time
+  property_id: time-entry-repeat-safe
   provenance:
-    kind: maintainer
-    date: 2026-12
+    kind: documented
+    source: app/models/gtt_sync_time_entry_key.rb save_with_entry comment
 - component: time-entries
   dimension: resource-complexity
   status: disclaimed
@@ -940,10 +950,10 @@ outputs:
   invariants: []
   downstream_must_not_assume:
   - id: project-and-query-bundles-assumptions
-    statement: 'that text fields are safe for HTML, Markdown or SQL; that the set is a consistent snapshot; that editable: true guarantees a write will succeed'
+    statement: 'that text fields are safe for HTML, Markdown or SQL; that the set is a consistent snapshot; that editable: true guarantees a write will succeed; that a project in projects_without_issues has no issues, rather than none this user may see'
     provenance:
       kind: documented
-      source: lib/redmine_gtt_sync/project_bundle.rb summary comment
+      source: lib/redmine_gtt_sync/project_bundle.rb summary comment, lib/redmine_gtt_sync/query_bundle.rb module comment
 - component: read-contract
   channel: json-ld-issue-document-and-the-batch-form
   taint: same-as-input
@@ -1340,9 +1350,10 @@ build_flags:
     effect: preserves
   provenance:
     kind: documented
-    source: lib/redmine_gtt_sync/capabilities.rb advertised_oauth_client_id comment
+    source: lib/redmine_gtt_sync/capabilities.rb advertised_oauth_client_id comment, lib/redmine_gtt_sync/oauth.rb ADDED_SCOPES comment
+  x-note: with none selected, the probe advertises the scope list without the scopes added after 0.6.0
 - name: scope-allowlist-of-a-managed-oauth-application
-  default: the plugin's SCOPES list (lib/redmine_gtt_sync/oauth.rb:41)
+  default: the plugin's SCOPES list (lib/redmine_gtt_sync/oauth.rb:45)
   security_relevant: true
   maintainer_stance: supported
   affects_properties:
@@ -1440,7 +1451,7 @@ properties_claimed:
   - read-contract
   - time-entries
   tier: security-critical
-  conditions: 'every endpoint that returns issue data also requires view_issues: a request scoped to one project answers 403 without it (app/controllers/gtt_sync_controller.rb:535), and the cross-project branches answer 200 with every project that lacks it left out of the project set. Voided by: nothing'
+  conditions: 'every endpoint that returns issue data also requires view_issues: a request scoped to one project answers 403 without it (app/controllers/gtt_sync_controller.rb:610), and the cross-project branches answer 200 with every project that lacks it left out of the project set. Voided by: nothing'
   violation_symptoms:
   - info-leak
   provenance:
@@ -1463,7 +1474,7 @@ properties_claimed:
   components:
   - read-contract
   tier: security-critical
-  conditions: 'issues that a saved query or a project with subprojects brings in are kept only when their own project passes use_gtt_sync (app/controllers/gtt_sync_controller.rb:483). Voided by: nothing'
+  conditions: 'issues that a saved query or a project with subprojects brings in are kept only when their own project passes use_gtt_sync (app/controllers/gtt_sync_controller.rb:558). Voided by: nothing'
   violation_symptoms:
   - x-auth-bypass
   provenance:
@@ -1498,7 +1509,7 @@ properties_claimed:
   - integration-gate
   - user-locations
   tier: security-critical
-  conditions: 'over OAuth, the token''s scopes cap the user''s role permissions: a token that lacks use_gtt_sync, or view_issues on a route with issue data, is refused with 403 before anything is looked up (app/controllers/gtt_sync_controller.rb:403), and a token without use_gtt_sync cannot move the caller''s pin. Condition: OAuth authentication; API keys and HTTP Basic carry no scopes (§1.12). Voided by: a token that carries the admin scope for an administrator account, because Redmine core then treats the user as an administrator and skips the scope check (§1.6)'
+  conditions: 'over OAuth, the token''s scopes cap the user''s role permissions: a token that lacks use_gtt_sync, or view_issues on a route with issue data, is refused with 403 before anything is looked up (app/controllers/gtt_sync_controller.rb:429), and a token without use_gtt_sync cannot move the caller''s pin. Condition: OAuth authentication; API keys and HTTP Basic carry no scopes (§1.12). Voided by: a token that carries the admin scope for an administrator account, because Redmine core then treats the user as an administrator and skips the scope check (§1.6)'
   violation_symptoms:
   - x-scope-bypass
   provenance:
@@ -1510,7 +1521,7 @@ properties_claimed:
   - time-entries
   - user-locations
   tier: security-critical
-  conditions: 'a created time entry always has the caller as author and user, and the issue and project of the path, whatever the body says (app/controllers/gtt_sync_controller.rb:293); the time-entry list returns only the caller''s entries; a published location always lands on the caller''s own row, with no id in the path. Voided by: nothing'
+  conditions: 'a created time entry always has the caller as author and user, and the issue and project of the path, whatever the body says (app/controllers/gtt_sync_controller.rb:315); an Idempotency-Key is looked up among the caller''s own keys (app/models/gtt_sync_time_entry_key.rb:28) and answers only with an entry that still belongs to the caller (app/models/gtt_sync_time_entry_key.rb:68); the time-entry list returns only the caller''s entries; a published location always lands on the caller''s own row, with no id in the path. Voided by: nothing'
   violation_symptoms:
   - x-impersonation
   provenance:
@@ -1521,12 +1532,23 @@ properties_claimed:
   components:
   - time-entries
   tier: security-critical
-  conditions: 'a create needs Issue#time_loggable? for the caller, which checks log_time and the closed-issue setting (app/controllers/gtt_sync_controller.rb:270), and assigns only Redmine''s safe attributes. Voided by: nothing'
+  conditions: 'a create needs Issue#time_loggable? for the caller, which checks log_time and the closed-issue setting (app/controllers/gtt_sync_controller.rb:292), and assigns only Redmine''s safe attributes. A repeat of a request that was logged already writes nothing and skips only the closed-issue check, because the issue may be closed since; the integration gate, the visibility of the issue and log_time still apply (app/controllers/gtt_sync_controller.rb:455). Voided by: nothing'
   violation_symptoms:
   - x-auth-bypass
   provenance:
     kind: documented
-    source: app/controllers/gtt_sync_controller.rb create_time_entry comment
+    source: app/controllers/gtt_sync_controller.rb create_time_entry and repeated_time_entry? comments
+- id: time-entry-repeat-safe
+  kind: correctness
+  components:
+  - time-entries
+  tier: correctness-only
+  conditions: 'a time entry sent with an Idempotency-Key is logged at most once per user and key while the key is kept, at least 90 days (app/models/gtt_sync_time_entry_key.rb:20). The key and the entry are saved in one transaction (app/models/gtt_sync_time_entry_key.rb:36), and a unique index on user and key decides between requests that arrive together. A repeat is answered with the first entry, with 410 when that entry is gone, or with 422 when it asks for another entry or issue; none of these logs time. The comparison covers the six fields of Redmine''s own time entries (app/controllers/gtt_sync_controller.rb:474), so a repeat that differs only in a field another plugin adds counts as the same. Voided by: a request without the header, or a key that was deleted after 90 days. Without the plugin''s table a request with a key is refused with 503 and logs nothing'
+  violation_symptoms:
+  - wrong-output
+  provenance:
+    kind: documented
+    source: README.md, Endpoints; app/models/gtt_sync_time_entry_key.rb save_with_entry comment
 - id: location-no-history
   kind: confidentiality
   components:
@@ -1567,12 +1589,12 @@ properties_claimed:
   - read-contract
   - time-entries
   tier: correctness-only
-  conditions: 'an address parameter that is a list, an object or not a readable value, a malformed ids, since, from, to, user_id or numeric id, and a time-entry body of the wrong shape answer 400 instead of being dropped or widened into a larger query (lib/redmine_gtt_sync/request_params.rb:23); a well-formed project_id or query_id that names nothing the user may see answers 404. Voided by: nothing'
+  conditions: 'an address parameter that is a list, an object or not a readable value, a malformed ids, since, from, to, user_id or numeric id, a malformed Idempotency-Key, and a time-entry body of the wrong shape answer 400 instead of being dropped or widened into a larger query (lib/redmine_gtt_sync/request_params.rb:23); a well-formed project_id or query_id that names nothing the user may see answers 404. A time-entry body of the wrong shape answers 422 instead when its Idempotency-Key was recorded before. Voided by: nothing'
   violation_symptoms:
   - wrong-output
   provenance:
     kind: documented
-    source: app/controllers/gtt_sync_controller.rb issue_documents comment
+    source: app/controllers/gtt_sync_controller.rb issue_documents comment; README.md, Endpoints
 - id: parameterized-queries
   kind: integrity
   components:
@@ -1581,7 +1603,7 @@ properties_claimed:
   - time-entries
   - user-locations
   tier: security-critical
-  conditions: 'every query the plugin itself builds binds its values; request parameters reach queries only as hash conditions, find and find_by keys or bound placeholders. The three SQL string fragments are all in ChangeFeed: two in page (lib/redmine_gtt_sync/change_feed.rb:184, lib/redmine_gtt_sync/change_feed.rb:187), which interpolate only Issue.table_name, and one in oldest_open_write (lib/redmine_gtt_sync/change_feed.rb:161), which interpolates only a constant number; the cursor values are bound as named placeholders and the settle horizon as a positional one. SQL that Redmine core builds (visibility scopes, Project.allowed_to, IssueQuery#statement from a saved query''s filters) is a §1.9 dependency contract, not this property. Voided by: nothing. Search: grep -rn -A1 ''where($'' lib app and grep -rn ''where("'' lib app find only the change feed'
+  conditions: 'every query the plugin itself builds binds its values; request parameters reach queries only as hash conditions, find and find_by keys or bound placeholders. The three SQL string fragments that interpolate are all in ChangeFeed: two in page (lib/redmine_gtt_sync/change_feed.rb:185, lib/redmine_gtt_sync/change_feed.rb:188), which interpolate only Issue.table_name, and one in oldest_open_write (lib/redmine_gtt_sync/change_feed.rb:162), which interpolates only a constant number; the cursor values are bound as named placeholders and the settle horizon as a positional one. SQL that Redmine core builds (visibility scopes, Project.allowed_to, IssueQuery#statement from a saved query''s filters) is a §1.9 dependency contract, not this property. Voided by: nothing. Search: grep -rn -A1 ''where($'' lib app and grep -rn ''where("'' lib app find only the change feed. A fourth fragment, which deletes expired keys, is a fixed string with a bound time (app/models/gtt_sync_time_entry_key.rb:46)'
   violation_symptoms:
   - x-sql-injection
   provenance:
@@ -1592,7 +1614,7 @@ properties_claimed:
   components:
   - read-contract
   tier: correctness-only
-  conditions: 'following next_since until more is false, from the next_since of a bundle or an earlier page, never skips a change whose transaction commits within 15 minutes of its start: the cursor is an (updated_on, id) pair compared strictly, rows younger than ten seconds are held back (lib/redmine_gtt_sync/change_feed.rb:34), and so is everything newer than the oldest transaction that is still writing (lib/redmine_gtt_sync/change_feed.rb:148). Entries may repeat. A plain time as cursor starts the feed one hour before it, which covers a client clock that is wrong by less than that. A change that Redmine makes without touching the issue''s updated_on, and an issue that only becomes visible, are not entries. Voided by: a transaction that stays open longer than 15 minutes, clocks that differ by more than ten seconds, or a server time zone with daylight saving time (§1.5)'
+  conditions: 'following next_since until more is false, from the next_since of a bundle or an earlier page, never skips a change whose transaction commits within 15 minutes of its start: the cursor is an (updated_on, id) pair compared strictly, rows younger than ten seconds are held back (lib/redmine_gtt_sync/change_feed.rb:34), and so is everything newer than the oldest transaction that is still writing (lib/redmine_gtt_sync/change_feed.rb:149). Entries may repeat. A plain time as cursor starts the feed one hour before it, which covers a client clock that is wrong by less than that. A change that Redmine makes without touching the issue''s updated_on, and an issue that only becomes visible, are not entries. Voided by: a transaction that stays open longer than 15 minutes, clocks that differ by more than ten seconds, or a server time zone with daylight saving time (§1.5)'
   violation_symptoms:
   - wrong-output
   provenance:
@@ -1640,7 +1662,7 @@ properties_claimed:
   components:
   - read-contract
   tier: correctness-only
-  conditions: the editable, writable, status_transitions, can_* and can_edit_project values come from Redmine's own methods for the acting user, and the role-permission matrix tests pin them to what Redmine enforces
+  conditions: the editable, writable, status_transitions, creatable_trackers, can_* and can_edit_project values come from Redmine's own methods for the acting user, and the tests pin them to what Redmine enforces; can_add_issues in the bundle reflects the permission alone, and creatable_trackers in the schema also the trackers
   violation_symptoms:
   - wrong-output
   provenance:
@@ -1845,6 +1867,13 @@ downstream_responsibilities:
   provenance:
     kind: documented
     source: README.md, Setup
+- id: repeat-setup-for-new-scopes
+  component: oauth-setup
+  statement: Click each set-up button you have used again after an update that adds a scope, and let users sign in again, because applications and tokens keep the scopes they were created with.
+  enforces: []
+  provenance:
+    kind: documented
+    source: README.md, Setup
 - id: rate-limit-at-the-edge
   component: read-contract
   statement: 'Rate-limit and restrict the instance at the edge: the plugin has no limits of its own, the probe is public and the bundles are not paged.'
@@ -1874,7 +1903,7 @@ downstream_responsibilities:
     date: 2026-12
 - id: run-plugin-migrations
   component: user-locations
-  statement: Run the plugin's migration before using the location endpoints.
+  statement: 'Run the plugin''s migrations at installation and after an update: the location endpoints fail without them, and a time entry sent with an Idempotency-Key is refused.'
   enforces: []
   provenance:
     kind: documented
@@ -1908,10 +1937,18 @@ downstream_responsibilities:
     source: README.md, Endpoints
 - id: apply-feed-idempotently
   component: read-contract
-  statement: Apply feed entries idempotently by issue id, follow more, and reconcile deletions with known_ids.
+  statement: Apply feed entries idempotently by issue id, follow more, and reconcile deletions with known_ids, but remove nothing when user in the answer is not the account that signed in.
   enforces:
   - change-feed-at-least-once
   - deletion-events
+  provenance:
+    kind: documented
+    source: README.md, Endpoints
+- id: send-one-key-per-time-entry
+  component: time-entries
+  statement: Send one Idempotency-Key per time entry and repeat the same request with the same key when no answer came, but only where the probe reports time_entry_idempotency_key.
+  enforces:
+  - time-entry-repeat-safe
   provenance:
     kind: documented
     source: README.md, Endpoints

@@ -1,12 +1,12 @@
 {
   "spec_version": 1,
   "repository": "https://github.com/karida-org/redmine_gtt_sync",
-  "commit": "4e976d4cbc2855040d69d7225ce366bb2dfebe85",
+  "commit": "69d150661e472215b205fb57b2c8db4835700389",
   "date": "2026-12-24",
   "scope_subpath": null,
   "description": "The plugin runs inside one Redmine process, next to `redmine_gtt`, on Redmine 6.1 or higher (RedMica-based builds included) with PostgreSQL and PostGIS. It is the server-side contract that external clients use to read and write GTT geometry; it builds on `redmine_gtt` and never duplicates its geometry storage or base geo API. Every contract endpoint runs as the acting Redmine user (the authenticated user, or the anonymous user where the operator allows it), through Redmine's own visibility scopes and safe attributes, and the capabilities probe is public; the plugin is a query optimizer and response shaper, never a privileged path.",
   "confidence": {
-    "documented": 257,
+    "documented": 265,
     "inferred": 0
   },
   "components": [
@@ -306,6 +306,15 @@
       "source": "app/controllers/gtt_sync_controller.rb create_time_entry comment"
     },
     {
+      "entry_point": "post-gtt-sync-issues-id-time-entries",
+      "parameter": "idempotency-key-header-optional-1-to",
+      "attacker_controllable": "yes",
+      "component": "time-entries",
+      "caller_must_enforce": "none: time-entry-repeat-safe",
+      "provenance": "documented",
+      "source": "README.md, Endpoints; app/models/gtt_sync_time_entry_key.rb class comment"
+    },
+    {
       "entry_point": "post-gtt-sync-users-me-location",
       "parameter": "location-or-geojson-a-geojson-point",
       "attacker_controllable": "yes",
@@ -412,7 +421,7 @@
       "**Open transactions**: the feed also holds back what is newer than the start of the oldest transaction that is still writing, for up to 15 minutes. It finds that transaction in `pg_stat_activity`, which shows a database role its own sessions, so all Redmine processes must use one role.",
       "**Time zone**: the server runs in a zone without daylight saving time. Elsewhere one hour repeats in autumn, and the feed can miss changes made in its second pass.",
       "**Filesystem**: at boot the plugin links or copies its `assets/` folder to `public/plugin_assets/redmine_gtt_sync` under the Redmine root.",
-      "**Database writes**: time entries through `TimeEntry#save`; the caller's `users.geom` and `users.geom_updated_on` through `update_columns`, which skips validations and callbacks on purpose (`lib/redmine_gtt_sync/user_locations.rb:74`); Doorkeeper application records and the plugin settings, by administrators only; one migration that adds `users.geom_updated_on`.",
+      "**Database writes**: time entries through `TimeEntry#save`; the caller's `users.geom` and `users.geom_updated_on` through `update_columns`, which skips validations and callbacks on purpose (`lib/redmine_gtt_sync/user_locations.rb:74`); Doorkeeper application records and the plugin settings, by administrators only; one migration that adds `users.geom_updated_on`. A second migration creates the table `gtt_sync_time_entry_keys`. A time entry sent with an `Idempotency-Key` adds one row there: the user id, the key, a SHA-256 hash of the issue id and the entry's fields, the id of the entry and the time. Rows older than 90 days are deleted when a later entry is saved with a key, of any user, so on a quiet server they stay longer.",
       "**Filesystem writes**: only the asset mirror at boot, which may remove and re-create `public/plugin_assets/redmine_gtt_sync` and stages copies next to it (`lib/redmine_gtt_sync/assets.rb:85`).",
       "**Logs**: a warning when a history label cannot be resolved and when the asset mirror fails, and when the database refuses the look at open transactions.",
       "**Process-wide state**: the plugin registers a Zeitwerk inflection that maps the file name `oauth` to the constant `OAuth` for the whole application (`init.rb:16`)."
@@ -473,11 +482,11 @@
       "effect": "preserves only-public-clients-advertised",
       "discouraged": false,
       "provenance": "documented",
-      "source": "lib/redmine_gtt_sync/capabilities.rb advertised_oauth_client_id comment"
+      "source": "lib/redmine_gtt_sync/capabilities.rb advertised_oauth_client_id comment, lib/redmine_gtt_sync/oauth.rb ADDED_SCOPES comment"
     },
     {
       "name": "scope-allowlist-of-a-managed-oauth-application",
-      "default": "the plugin's SCOPES list (lib/redmine_gtt_sync/oauth.rb:41)",
+      "default": "the plugin's SCOPES list (lib/redmine_gtt_sync/oauth.rb:45)",
       "effect": "narrows oauth-scope-ceiling",
       "discouraged": false,
       "provenance": "documented",
@@ -569,7 +578,7 @@
       "property": "issue-data-needs-view-issues",
       "violation_symptom": "info-leak",
       "severity_tier": "security",
-      "conditions": "every endpoint that returns issue data also requires view_issues: a request scoped to one project answers 403 without it (app/controllers/gtt_sync_controller.rb:535), and the cross-project branches answer 200 with every project that lacks it left out of the project set. Voided by: nothing",
+      "conditions": "every endpoint that returns issue data also requires view_issues: a request scoped to one project answers 403 without it (app/controllers/gtt_sync_controller.rb:610), and the cross-project branches answer 200 with every project that lacks it left out of the project set. Voided by: nothing",
       "provenance": "documented",
       "source": "app/controllers/gtt_sync_controller.rb integration_allowed? comment"
     },
@@ -585,7 +594,7 @@
       "property": "subproject-gate-on-query-results",
       "violation_symptom": "x-auth-bypass",
       "severity_tier": "security",
-      "conditions": "issues that a saved query or a project with subprojects brings in are kept only when their own project passes use_gtt_sync (app/controllers/gtt_sync_controller.rb:483). Voided by: nothing",
+      "conditions": "issues that a saved query or a project with subprojects brings in are kept only when their own project passes use_gtt_sync (app/controllers/gtt_sync_controller.rb:558). Voided by: nothing",
       "provenance": "documented",
       "source": "app/controllers/gtt_sync_controller.rb project_bundle comment"
     },
@@ -609,7 +618,7 @@
       "property": "oauth-scope-ceiling",
       "violation_symptom": "x-scope-bypass",
       "severity_tier": "security",
-      "conditions": "over OAuth, the token's scopes cap the user's role permissions: a token that lacks use_gtt_sync, or view_issues on a route with issue data, is refused with 403 before anything is looked up (app/controllers/gtt_sync_controller.rb:403), and a token without use_gtt_sync cannot move the caller's pin. Condition: OAuth authentication; API keys and HTTP Basic carry no scopes (§1.12). Voided by: a token that carries the admin scope for an administrator account, because Redmine core then treats the user as an administrator and skips the scope check (§1.6)",
+      "conditions": "over OAuth, the token's scopes cap the user's role permissions: a token that lacks use_gtt_sync, or view_issues on a route with issue data, is refused with 403 before anything is looked up (app/controllers/gtt_sync_controller.rb:429), and a token without use_gtt_sync cannot move the caller's pin. Condition: OAuth authentication; API keys and HTTP Basic carry no scopes (§1.12). Voided by: a token that carries the admin scope for an administrator account, because Redmine core then treats the user as an administrator and skips the scope check (§1.6)",
       "provenance": "documented",
       "source": "app/controllers/gtt_sync_controller.rb require_token_scopes comment"
     },
@@ -617,7 +626,7 @@
       "property": "own-data-writes-and-reads",
       "violation_symptom": "x-impersonation",
       "severity_tier": "security",
-      "conditions": "a created time entry always has the caller as author and user, and the issue and project of the path, whatever the body says (app/controllers/gtt_sync_controller.rb:293); the time-entry list returns only the caller's entries; a published location always lands on the caller's own row, with no id in the path. Voided by: nothing",
+      "conditions": "a created time entry always has the caller as author and user, and the issue and project of the path, whatever the body says (app/controllers/gtt_sync_controller.rb:315); an Idempotency-Key is looked up among the caller's own keys (app/models/gtt_sync_time_entry_key.rb:28) and answers only with an entry that still belongs to the caller (app/models/gtt_sync_time_entry_key.rb:68); the time-entry list returns only the caller's entries; a published location always lands on the caller's own row, with no id in the path. Voided by: nothing",
       "provenance": "documented",
       "source": "README.md, Endpoints"
     },
@@ -625,9 +634,17 @@
       "property": "time-log-gated-by-core",
       "violation_symptom": "x-auth-bypass",
       "severity_tier": "security",
-      "conditions": "a create needs Issue#time_loggable? for the caller, which checks log_time and the closed-issue setting (app/controllers/gtt_sync_controller.rb:270), and assigns only Redmine's safe attributes. Voided by: nothing",
+      "conditions": "a create needs Issue#time_loggable? for the caller, which checks log_time and the closed-issue setting (app/controllers/gtt_sync_controller.rb:292), and assigns only Redmine's safe attributes. A repeat of a request that was logged already writes nothing and skips only the closed-issue check, because the issue may be closed since; the integration gate, the visibility of the issue and log_time still apply (app/controllers/gtt_sync_controller.rb:455). Voided by: nothing",
       "provenance": "documented",
-      "source": "app/controllers/gtt_sync_controller.rb create_time_entry comment"
+      "source": "app/controllers/gtt_sync_controller.rb create_time_entry and repeated_time_entry? comments"
+    },
+    {
+      "property": "time-entry-repeat-safe",
+      "violation_symptom": "wrong-output",
+      "severity_tier": "correctness",
+      "conditions": "a time entry sent with an Idempotency-Key is logged at most once per user and key while the key is kept, at least 90 days (app/models/gtt_sync_time_entry_key.rb:20). The key and the entry are saved in one transaction (app/models/gtt_sync_time_entry_key.rb:36), and a unique index on user and key decides between requests that arrive together. A repeat is answered with the first entry, with 410 when that entry is gone, or with 422 when it asks for another entry or issue; none of these logs time. The comparison covers the six fields of Redmine's own time entries (app/controllers/gtt_sync_controller.rb:474), so a repeat that differs only in a field another plugin adds counts as the same. Voided by: a request without the header, or a key that was deleted after 90 days. Without the plugin's table a request with a key is refused with 503 and logs nothing",
+      "provenance": "documented",
+      "source": "README.md, Endpoints; app/models/gtt_sync_time_entry_key.rb save_with_entry comment"
     },
     {
       "property": "location-no-history",
@@ -657,15 +674,15 @@
       "property": "strict-parameter-validation",
       "violation_symptom": "wrong-output",
       "severity_tier": "correctness",
-      "conditions": "an address parameter that is a list, an object or not a readable value, a malformed ids, since, from, to, user_id or numeric id, and a time-entry body of the wrong shape answer 400 instead of being dropped or widened into a larger query (lib/redmine_gtt_sync/request_params.rb:23); a well-formed project_id or query_id that names nothing the user may see answers 404. Voided by: nothing",
+      "conditions": "an address parameter that is a list, an object or not a readable value, a malformed ids, since, from, to, user_id or numeric id, a malformed Idempotency-Key, and a time-entry body of the wrong shape answer 400 instead of being dropped or widened into a larger query (lib/redmine_gtt_sync/request_params.rb:23); a well-formed project_id or query_id that names nothing the user may see answers 404. A time-entry body of the wrong shape answers 422 instead when its Idempotency-Key was recorded before. Voided by: nothing",
       "provenance": "documented",
-      "source": "app/controllers/gtt_sync_controller.rb issue_documents comment"
+      "source": "app/controllers/gtt_sync_controller.rb issue_documents comment; README.md, Endpoints"
     },
     {
       "property": "parameterized-queries",
       "violation_symptom": "x-sql-injection",
       "severity_tier": "security",
-      "conditions": "every query the plugin itself builds binds its values; request parameters reach queries only as hash conditions, find and find_by keys or bound placeholders. The three SQL string fragments are all in ChangeFeed: two in page (lib/redmine_gtt_sync/change_feed.rb:184, lib/redmine_gtt_sync/change_feed.rb:187), which interpolate only Issue.table_name, and one in oldest_open_write (lib/redmine_gtt_sync/change_feed.rb:161), which interpolates only a constant number; the cursor values are bound as named placeholders and the settle horizon as a positional one. SQL that Redmine core builds (visibility scopes, Project.allowed_to, IssueQuery#statement from a saved query's filters) is a §1.9 dependency contract, not this property. Voided by: nothing. Search: grep -rn -A1 'where($' lib app and grep -rn 'where(\"' lib app find only the change feed",
+      "conditions": "every query the plugin itself builds binds its values; request parameters reach queries only as hash conditions, find and find_by keys or bound placeholders. The three SQL string fragments that interpolate are all in ChangeFeed: two in page (lib/redmine_gtt_sync/change_feed.rb:185, lib/redmine_gtt_sync/change_feed.rb:188), which interpolate only Issue.table_name, and one in oldest_open_write (lib/redmine_gtt_sync/change_feed.rb:162), which interpolates only a constant number; the cursor values are bound as named placeholders and the settle horizon as a positional one. SQL that Redmine core builds (visibility scopes, Project.allowed_to, IssueQuery#statement from a saved query's filters) is a §1.9 dependency contract, not this property. Voided by: nothing. Search: grep -rn -A1 'where($' lib app and grep -rn 'where(\"' lib app find only the change feed. A fourth fragment, which deletes expired keys, is a fixed string with a bound time (app/models/gtt_sync_time_entry_key.rb:46)",
       "provenance": "documented",
       "source": "maintainer ruling, 2026-12"
     },
@@ -673,7 +690,7 @@
       "property": "change-feed-at-least-once",
       "violation_symptom": "wrong-output",
       "severity_tier": "correctness",
-      "conditions": "following next_since until more is false, from the next_since of a bundle or an earlier page, never skips a change whose transaction commits within 15 minutes of its start: the cursor is an (updated_on, id) pair compared strictly, rows younger than ten seconds are held back (lib/redmine_gtt_sync/change_feed.rb:34), and so is everything newer than the oldest transaction that is still writing (lib/redmine_gtt_sync/change_feed.rb:148). Entries may repeat. A plain time as cursor starts the feed one hour before it, which covers a client clock that is wrong by less than that. A change that Redmine makes without touching the issue's updated_on, and an issue that only becomes visible, are not entries. Voided by: a transaction that stays open longer than 15 minutes, clocks that differ by more than ten seconds, or a server time zone with daylight saving time (§1.5)",
+      "conditions": "following next_since until more is false, from the next_since of a bundle or an earlier page, never skips a change whose transaction commits within 15 minutes of its start: the cursor is an (updated_on, id) pair compared strictly, rows younger than ten seconds are held back (lib/redmine_gtt_sync/change_feed.rb:34), and so is everything newer than the oldest transaction that is still writing (lib/redmine_gtt_sync/change_feed.rb:149). Entries may repeat. A plain time as cursor starts the feed one hour before it, which covers a client clock that is wrong by less than that. A change that Redmine makes without touching the issue's updated_on, and an issue that only becomes visible, are not entries. Voided by: a transaction that stays open longer than 15 minutes, clocks that differ by more than ten seconds, or a server time zone with daylight saving time (§1.5)",
       "provenance": "documented",
       "source": "README.md, Endpoints"
     },
@@ -705,7 +722,7 @@
       "property": "editing-contract-delegated",
       "violation_symptom": "wrong-output",
       "severity_tier": "correctness",
-      "conditions": "the editable, writable, status_transitions, can_* and can_edit_project values come from Redmine's own methods for the acting user, and the role-permission matrix tests pin them to what Redmine enforces",
+      "conditions": "the editable, writable, status_transitions, creatable_trackers, can_* and can_edit_project values come from Redmine's own methods for the acting user, and the tests pin them to what Redmine enforces; can_add_issues in the bundle reflects the permission alone, and creatable_trackers in the schema also the trackers",
       "provenance": "documented",
       "source": "README.md, Endpoints"
     },
@@ -842,14 +859,16 @@
     "Grant use_gtt_sync deliberately, and grant view_user_locations only to dispatcher-like member roles, never to Non member or Anonymous.",
     "Prefer OAuth over API keys for clients, and keep the admin scope off the managed applications.",
     "Re-apply custom redirect URIs or scope changes after clicking a set-up button again, because it resets the managed application to the plugin defaults.",
+    "Click each set-up button you have used again after an update that adds a scope, and let users sign in again, because applications and tokens keep the scopes they were created with.",
     "Rate-limit and restrict the instance at the edge: the plugin has no limits of its own, the probe is public and the bundles are not paged.",
     "Restrict administrator accounts: administrators provision OAuth applications, choose which ones the probe advertises and can act as other users through the API.",
     "Treat database backups and access logs as location data once location publishing is in use: the plugin keeps only the latest point, but backups, query logs and request logs can keep older ones.",
-    "Run the plugin's migration before using the location endpoints.",
+    "Run the plugin's migrations at installation and after an update: the location endpoints fail without them, and a time entry sent with an Idempotency-Key is refused.",
     "Keep Redmine, redmine_gtt and RGeo up to date: geometry and permission rules come from them, and the plugin trusts their contracts (§1.9).",
     "Escape every text field before rendering it as HTML or Markdown, and never use an attachment filename as a local path.",
     "Treat the editing contract as advice: offer only what it allows, but expect Redmine to refuse a write, and handle a stale lock_version.",
-    "Apply feed entries idempotently by issue id, follow more, and reconcile deletions with known_ids.",
+    "Apply feed entries idempotently by issue id, follow more, and reconcile deletions with known_ids, but remove nothing when user in the answer is not the account that signed in.",
+    "Send one Idempotency-Key per time entry and repeat the same request with the same key when no answer came, but only where the probe reports time_entry_idempotency_key.",
     "Request only the scopes the probe advertises and use PKCE, and store tokens as securely as the platform allows.",
     "Publish a location only with the user's consent, and treat member locations as claims."
   ],
@@ -901,13 +920,13 @@
     {
       "reported_as": "\"update_columns skips model validations\" in publish",
       "why_safe": "Covers user-locations; symptom 'missing-validation'. Exact-match conditions (§1.15): the coordinates passed the shape and range checks before the write, and only the caller's row is written.",
-      "cites": "properties_provided[11]",
+      "cites": "properties_provided[12]",
       "suppression": "the coordinates passed the shape and range checks before the write, and only the caller's row is written"
     },
     {
       "reported_as": "\"string interpolation in a SQL where clause\" in ChangeFeed.page",
       "why_safe": "Covers read-contract; symptom 'x-sql-injection'. Exact-match conditions (§1.15): the report points at one of the two `where` strings in `ChangeFeed.page`; the interpolated value is `Issue.table_name`, the cursor values are bound as named placeholders and the settle horizon as a positional one.",
-      "cites": "properties_provided[14]",
+      "cites": "properties_provided[15]",
       "suppression": "the report points at one of the two where strings in ChangeFeed.page; the interpolated value is Issue.table_name, the cursor values are bound as named placeholders and the settle horizon as a positional one"
     }
   ],
