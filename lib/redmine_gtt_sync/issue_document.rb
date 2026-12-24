@@ -158,6 +158,10 @@ module RedmineGttSync
           journal.private_notes? && journal.user != user
         end
       end
+      # Redmine drops an entry without a note whose changes the reader may not
+      # see: that something hidden changed is not theirs to know either.
+      details = entries.index_with { |journal| journal.visible_details(user) }
+      entries = entries.select { |journal| journal.notes.present? || details[journal].any? }
       # Oldest first, like Redmine. The association has no order of its own, and
       # PostgreSQL returns an edited note after newer ones; clients show the
       # entries in the order they arrive.
@@ -184,7 +188,7 @@ module RedmineGttSync
           # shows Edit/Delete only when true, Redmine enforces the same on the
           # stock PUT /journals/:id.json write.
           'notes_editable' => (journal.editable_by?(user) if journal.notes.present?),
-          'details' => journal.visible_details(user).map do |detail|
+          'details' => details[journal].map do |detail|
             change(base, detail, user, label_cache)
           end
         }.compact
@@ -296,11 +300,14 @@ module RedmineGttSync
       end
     end
 
-    # Linked repository commits, only when the user may view changesets.
+    # Linked repository commits, decided by the project each repository belongs
+    # to, like core's Changeset.visible: a commit can reference an issue of
+    # another project.
     def changesets(issue, user)
-      return [] unless user.allowed_to?(:view_changesets, issue.project)
-
-      issue.changesets.map do |changeset|
+      visible = issue.changesets.select do |changeset|
+        user.allowed_to?(:view_changesets, changeset.repository&.project)
+      end
+      visible.map do |changeset|
         {
           'revision' => changeset.revision,
           'committed_on' => changeset.committed_on&.iso8601,
