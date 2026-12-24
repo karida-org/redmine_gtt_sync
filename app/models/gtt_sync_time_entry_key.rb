@@ -8,6 +8,9 @@ require 'digest'
 #
 # A key belongs to one user, so nobody can reach an entry through the key of
 # someone else, and two users may choose the same key.
+#
+# A row holds the user, the key, a SHA-256 hash of the issue id and the fields of
+# the entry, the id of the entry, and the time.
 class GttSyncTimeEntryKey < ActiveRecord::Base
   # Printable ASCII, as in an HTTP header. A UUID is the usual choice.
   FORMAT = /\A[\x21-\x7e]{1,255}\z/
@@ -39,6 +42,7 @@ class GttSyncTimeEntryKey < ActiveRecord::Base
 
       record.update!(time_entry_id: entry.id)
     end
+    # Rows of every user. The SQL is a fixed string and the time is bound.
     where('created_at < ?', KEEP.ago).delete_all if saved
     saved
   end

@@ -8,7 +8,7 @@ module RedmineGttSync
   # Unlike ProjectBundle there is no single project, so the payload carries a
   # `projects` directory and a `project_boundary` FeatureCollection covering
   # *every* project represented in the result (0..N), and each issue carries its
-  # `project_id`. Projects that have no issues yet are a list of their own, for a
+  # `project_id`. Projects without an issue this user may see are a list of their own, for a
   # client that lets the user choose the project of a new issue. They must stay
   # out of `projects` and `project_boundary`: a released client takes the only
   # project named there as the project of what was drawn in the field.
