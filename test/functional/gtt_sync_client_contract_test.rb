@@ -6,6 +6,8 @@ require_relative '../test_helper'
 # key listed here must keep its name and its type. Adding keys is fine: these
 # tests ignore keys they do not know. If one fails, the change breaks clients.
 class GttSyncClientContractTest < Redmine::IntegrationTest
+  include GttSyncNoOauthApplications
+
   fixtures :projects, :users, :email_addresses, :roles, :members, :member_roles,
            :enabled_modules, :trackers, :projects_trackers, :issue_statuses,
            :issues, :journals, :journal_details, :enumerations, :workflows,
@@ -56,18 +58,19 @@ class GttSyncClientContractTest < Redmine::IntegrationTest
     'status' => REFERENCE, 'tracker' => REFERENCE,
     'project' => REFERENCE.merge('identifier' => String),
     'priority' => REFERENCE, 'author' => REFERENCE, 'assigned_to' => REFERENCE,
-    'fixed_version' => REFERENCE, 'start_date' => DATE,
+    'category' => REFERENCE, 'parent' => { '@id' => String, 'id' => ID },
+    'fixed_version' => REFERENCE, 'start_date' => DATE, 'due_date' => DATE,
+    'closed_on' => TIME,
     'done_ratio' => Integer, 'estimated_hours' => Numeric,
     'is_private' => FLAG, 'geometry' => POINT, 'asWKT' => /\ASRID=4326;POINT/i,
     'lock_version' => Integer, 'created_on' => TIME, 'updated_on' => TIME,
     'journals' => [
       { 'id' => ID, 'user' => REFERENCE, 'created_on' => TIME, 'notes' => String,
         'private_notes' => FLAG, 'notes_editable' => FLAG,
-        'details' => [{ 'property' => String, 'name' => String,
-                        'old_value' => maybe(ANY), 'new_value' => maybe(ANY) }] }
+        'details' => [{ 'property' => String, 'name' => String }] }
     ],
     'relations' => [
-      { 'type' => String,
+      { 'type' => 'precedes', 'delay' => 2,
         'issue' => { '@id' => String, 'id' => ID, 'subject' => String } }
     ],
     'changesets' => [
@@ -129,9 +132,15 @@ class GttSyncClientContractTest < Redmine::IntegrationTest
       'geojson' => { type: 'Feature', properties: {},
                      geometry: { type: 'Point', coordinates: [135.0, 34.0] } }.to_json
     }
+    issue.description = 'Changed'
     issue.save!
+    # Columns only: a parent and a relation would move the dates of issue 2, and
+    # a closing date needs a closed status.
+    issue.update_columns(category_id: 1, parent_id: 3, due_date: Date.new(2026, 2, 1),
+                         closed_on: 1.day.ago, updated_on: 1.hour.ago)
+    IssueRelation.where(issue_from_id: 2).or(IssueRelation.where(issue_to_id: 2)).delete_all
     # Without a journal of its own, so that every entry has text and details.
-    IssueRelation.insert!({ issue_from_id: 2, issue_to_id: 1, relation_type: 'relates' })
+    IssueRelation.insert!({ issue_from_id: 2, issue_to_id: 1, relation_type: 'precedes', delay: 2 })
     Journal.where(journalized_type: 'Issue', journalized_id: 2)
            .where.not(id: issue.journals.maximum(:id)).delete_all
   end
@@ -168,6 +177,14 @@ class GttSyncClientContractTest < Redmine::IntegrationTest
     assert_equal 'application/ld+json', response.media_type
   end
 
+  test 'history details: labels for references, a link for long text' do
+    details = fetch('issues/2')['journals'].sole['details'].index_by { |d| d['name'] }
+    assert_shape({ 'property' => 'attr', 'old_value' => String, 'new_value' => '6',
+                   'old_label' => String, 'new_label' => 'High' }, details['priority_id'])
+    assert_shape({ 'property' => 'attr', 'diff_url' => %r{/journals/\d+/diff\?detail_id=\d+\z} },
+                 details['description'])
+  end
+
   test 'issue batch' do
     assert_shape({ 'issues' => [DOCUMENT] }, fetch('issues?ids=2'))
   end
@@ -192,6 +209,9 @@ class GttSyncClientContractTest < Redmine::IntegrationTest
   test 'all-projects bundle' do
     assert_shape({ 'issues' => { 'point' => PLACED, 'line' => EMPTY,
                                  'polygon' => EMPTY, 'unplaced' => [SUMMARY] },
+                   'projects' => [{ '@id' => String, 'id' => ID, 'identifier' => String,
+                                    'name' => String, 'has_boundary' => FLAG }],
+                   'project_boundary' => EMPTY,
                    'next_since' => CURSOR }, fetch('bundle'))
   end
 
@@ -199,6 +219,9 @@ class GttSyncClientContractTest < Redmine::IntegrationTest
     feed = fetch('changes?since=2000-01-01T00:00:00Z&known_ids=1')
     assert_shape({ 'issues' => [SUMMARY], 'next_since' => CURSOR, 'more' => FLAG,
                    'known_ids' => [ID] }, feed)
+    placed, unplaced = feed['issues'].partition { |issue| issue['id'] == 2 }
+    assert_shape POINT, placed.sole['geometry']
+    assert(unplaced.none? { |issue| issue.key?('geometry') })
     # A client goes on from the cursor it was given, whatever it looks like.
     fetch("changes?since=#{CGI.escape(feed['next_since'])}")
   end
@@ -252,8 +275,31 @@ class GttSyncClientContractTest < Redmine::IntegrationTest
                                 'scopes' => [String] } }, report)
     %w[issue_jsonld issue_documents_batch project_bundle query_bundle change_feed
        schema_introspection time_entries time_entry_create user_location_publish
-       user_locations].each do |name|
+       user_locations query_scoped_bundle].each do |name|
       assert_equal true, report['capabilities'][name], name
     end
+  end
+
+  test 'capabilities with both applications set up' do
+    Setting.plugin_redmine_gtt_sync = {
+      'oauth_application_uid' => RedmineGttSync::OAuth.ensure_qtask_application.uid,
+      'oauth_mobile_application_uid' => RedmineGttSync::OAuth.ensure_mobile_application.uid
+    }
+    client = { 'client_id' => String, 'redirect_uris' => [String], 'scopes' => [String] }
+    oauth = fetch('capabilities')['oauth']
+    assert_shape({ 'client_id' => String, 'clients' => { 'desktop' => client, 'mobile' => client } },
+                 oauth)
+    assert_equal oauth['client_id'], oauth['clients']['desktop']['client_id']
+    assert_equal ['georeport://oauth/callback'], oauth['clients']['mobile']['redirect_uris']
+  end
+
+  test 'user locations' do
+    post '/gtt_sync/users/me/location',
+         params: { location: { type: 'Point', coordinates: [135.0, 34.0] } }.to_json,
+         headers: @headers.merge('CONTENT_TYPE' => 'application/json')
+    assert_response :success
+    own = response.parsed_body
+    assert_includes fetch('projects/1/user_locations')['locations'], own
+    assert_shape({ 'user' => NAMED, 'location' => POINT, 'last_heard' => TIME }, own)
   end
 end
