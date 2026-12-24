@@ -1,7 +1,7 @@
 # threat-model.yaml: derived index; the prose threat model (threat-model.md) is canonical.
 schema: threat-model-sidecar/v2
 project: redmine_gtt_sync
-prose_version: threat-model.md@sha256:c2abd23407455087833c97fb0da410a72a1db350ea37f2ea3951bd7aaa6057fe
+prose_version: threat-model.md@sha256:7dd775de72666dad745a35fba915cd537bfd1743e69bd78bacb8c74a54de7bea
 model_status: accepted
 triage_policy: strict
 confidence:
@@ -1440,7 +1440,7 @@ properties_claimed:
   - read-contract
   - time-entries
   tier: security-critical
-  conditions: 'every endpoint that returns issue data also requires view_issues: a request scoped to one project answers 403 without it (app/controllers/gtt_sync_controller.rb:532), and the cross-project branches answer 200 with every project that lacks it left out of the project set. Voided by: nothing'
+  conditions: 'every endpoint that returns issue data also requires view_issues: a request scoped to one project answers 403 without it (app/controllers/gtt_sync_controller.rb:535), and the cross-project branches answer 200 with every project that lacks it left out of the project set. Voided by: nothing'
   violation_symptoms:
   - info-leak
   provenance:
@@ -1463,7 +1463,7 @@ properties_claimed:
   components:
   - read-contract
   tier: security-critical
-  conditions: 'issues that a saved query or a project with subprojects brings in are kept only when their own project passes use_gtt_sync (app/controllers/gtt_sync_controller.rb:481). Voided by: nothing'
+  conditions: 'issues that a saved query or a project with subprojects brings in are kept only when their own project passes use_gtt_sync (app/controllers/gtt_sync_controller.rb:483). Voided by: nothing'
   violation_symptoms:
   - x-auth-bypass
   provenance:
@@ -1486,7 +1486,7 @@ properties_claimed:
   - read-contract
   - time-entries
   tier: security-critical
-  conditions: 'every section of a document is filtered for the acting user by Redmine''s own rule: journal details by visible_details, relations by the other issue''s visibility (lib/redmine_gtt_sync/issue_document.rb:285), changesets by view_changesets, attachments by Attachment#visible? (lib/redmine_gtt_sync/issue_document.rb:318), custom fields by visible_custom_field_values, history labels only by record name and only for visible projects (lib/redmine_gtt_sync/issue_document.rb:264), and a time entry''s issue subject only for a visible issue. Voided by: nothing'
+  conditions: 'every section of a document is filtered for the acting user by Redmine''s own rule: journal details by visible_details, relations by the other issue''s visibility (lib/redmine_gtt_sync/issue_document.rb:289), changesets by view_changesets on the project of their repository, attachments by Attachment#visible? (lib/redmine_gtt_sync/issue_document.rb:325), custom fields by visible_custom_field_values, history labels only by record name and only for visible projects (lib/redmine_gtt_sync/issue_document.rb:268), and a time entry''s issue subject only for a visible issue. Voided by: nothing'
   violation_symptoms:
   - info-leak
   provenance:
