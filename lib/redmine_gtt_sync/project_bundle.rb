@@ -49,6 +49,7 @@ module RedmineGttSync
       end
 
       {
+        'user' => RedmineGttSync.answered_user(user),
         'project' => project_info(project, base),
         'issues' => {
           'point' => collection(grouped['point']),

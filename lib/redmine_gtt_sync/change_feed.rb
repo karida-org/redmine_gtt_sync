@@ -102,6 +102,7 @@ module RedmineGttSync
 
       last = rows.last
       payload = {
+        'user' => RedmineGttSync.answered_user(user),
         'issues' => rows.map { |issue| entry(issue, user) },
         'next_since' => encode_cursor(next_cursor(cursor, last, horizon)),
         'more' => more

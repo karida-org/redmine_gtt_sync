@@ -35,6 +35,7 @@ module RedmineGttSync
 
       projects = issues.map(&:project).uniq
       {
+        'user' => RedmineGttSync.answered_user(user),
         'issues' => {
           'point' => ProjectBundle.collection(grouped['point']),
           'line' => ProjectBundle.collection(grouped['line']),

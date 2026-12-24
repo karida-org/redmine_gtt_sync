@@ -226,6 +226,12 @@ class GttSyncClientContractTest < Redmine::IntegrationTest
     fetch("changes?since=#{CGI.escape(feed['next_since'])}")
   end
 
+  test 'the feed and the bundles name the user they were made for' do
+    ['changes?since=2000-01-01T00:00:00Z', 'bundle', 'projects/1/bundle'].each do |path|
+      assert_equal({ 'id' => 2, 'logged_in' => true }, fetch(path)['user'], path)
+    end
+  end
+
   test 'project schema' do
     field = NAMED.merge('field_format' => String, 'required' => FLAG,
                         'multiple' => FLAG, 'possible_values' => LIST)
