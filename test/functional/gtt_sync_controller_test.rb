@@ -255,4 +255,24 @@ class GttSyncControllerTest < ActionController::TestCase
     get :issue, params: { id: 1 }
     assert_response :forbidden
   end
+
+  test 'journals arrive oldest first, also after an old note was edited' do
+    @request.session[:user_id] = 1
+    notes = Array.new(3) do |n|
+      Journal.create!(journalized: Issue.find(1), user: User.find(1),
+                      notes: "note #{n}", created_on: n.hours.ago)
+    end
+    # PostgreSQL writes an updated row to a new place in the table, so without
+    # an ORDER BY it comes back last.
+    notes.each { |note| note.update_columns(notes: "#{note.notes} edited") }
+    expected = Issue.find(1).journals.reorder(:created_on, :id).ids
+
+    get :issue, params: { id: 1 }
+    document = JSON.parse(response.body)
+    assert_equal(expected, document['journals'].map { |j| j['id'] })
+
+    get :issue_documents, params: { ids: '1' }
+    document = JSON.parse(response.body)['issues'].sole
+    assert_equal(expected, document['journals'].map { |j| j['id'] })
+  end
 end

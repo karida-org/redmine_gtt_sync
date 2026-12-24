@@ -158,6 +158,10 @@ module RedmineGttSync
           journal.private_notes? && journal.user != user
         end
       end
+      # Oldest first, like Redmine. The association has no order of its own, and
+      # PostgreSQL returns an edited note after newer ones; clients show the
+      # entries in the order they arrive.
+      entries = entries.sort_by { |journal| [journal.created_on.to_f, journal.id] }
       # One label cache per document build: reference changes repeat the same
       # few records across a history (a handful of statuses, assignees, ...), so
       # memoizing by [association, id] collapses the per-detail lookups instead
