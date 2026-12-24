@@ -94,6 +94,18 @@ class GttSyncDataSafetyTest < Redmine::IntegrationTest
     end
   end
 
+  test 'a request that lost its credentials is a 401, never an empty answer' do
+    # Nobody granted the integration to anonymous users. A proxy that drops the
+    # Authorization header, or a client with an empty key, ends up here.
+    [{}, { 'X-Redmine-API-Key' => '' }].each do |headers|
+      [FEED, '/gtt_sync/bundle', '/gtt_sync/issues?ids=1',
+       '/gtt_sync/time_entries'].each do |path|
+        get path, headers: headers
+        assert_response :unauthorized, "#{headers} #{path}"
+      end
+    end
+  end
+
   test 'a request without credentials still reads what is public' do
     Role.anonymous.update!(permissions: %i[view_issues use_gtt_sync])
 
@@ -114,12 +126,39 @@ class GttSyncDataSafetyTest < Redmine::IntegrationTest
   test 'a token without a needed scope is a 403, never an empty list' do
     [%i[view_issues], %i[use_gtt_sync], %i[view_project]].each do |scopes|
       headers = token_with(scopes)
-      [FEED, '/gtt_sync/bundle', '/gtt_sync/issues?ids=1',
-       '/gtt_sync/time_entries'].each do |path|
+      (PROTECTED - ['/gtt_sync/projects/ecookbook/user_locations']).each do |path|
         get path, headers: headers
         assert_response :forbidden, "#{scopes} #{path}"
+        assert_match(/scope/, response.parsed_body['error'])
       end
     end
+  end
+
+  test 'a token without use_gtt_sync cannot use the location endpoints' do
+    headers = token_with(%i[view_project view_issues view_user_locations])
+    get '/gtt_sync/projects/ecookbook/user_locations', headers: headers
+    assert_response :forbidden
+
+    post '/gtt_sync/users/me/location', headers: headers, as: :json,
+                                        params: { location: { type: 'Point', coordinates: [1, 2] } }
+    assert_response :forbidden
+    assert_nil User.find(2).geom_updated_on
+  end
+
+  test 'a role from the Non member group counts for members of other projects' do
+    # User 2's own role allows nothing; public project 1 opens the integration
+    # to everyone who is not a member of it.
+    Member.where(user_id: 2, project_id: 1).destroy_all
+    Role.find(1).update!(permissions: [])
+    Role.non_member.update!(permissions: [])
+    role = Role.generate!(permissions: %i[view_issues use_gtt_sync])
+    Member.create!(project_id: 1, principal: Group.non_member, roles: [role])
+    assert User.find(2).memberships.any?
+
+    get FEED, headers: { 'X-Redmine-API-Key' => User.find(2).api_key }
+
+    assert_response :success
+    assert_includes response.parsed_body['known_ids'], 1
   end
 
   test 'an administrator token is held to its scopes unless it has admin' do
@@ -160,8 +199,28 @@ class GttSyncDataSafetyTest < Redmine::IntegrationTest
     end
   end
 
-  test 'a first sync from a clock that runs ahead does not skip changes' do
+  test 'a client that starts from its own clock gets what it could not know of' do
     headers = { 'X-Redmine-API-Key' => User.find(2).api_key }
+    # Changed after the bundle was read; the device clock is 5 minutes fast.
+    Issue.find(1).update_column(:updated_on, 20.seconds.ago)
+    get '/gtt_sync/changes', headers: headers, params: {
+      since: 5.minutes.from_now.utc.iso8601
+    }
+    assert_includes response.parsed_body['issues'].pluck('id'), 1
+
+    # Stamped before the bundle, but committed after it; the clock is right.
+    Issue.find(1).update_column(:updated_on, 10.minutes.ago)
+    get '/gtt_sync/changes', headers: headers, params: { since: 1.minute.ago.utc.iso8601 }
+    assert_includes response.parsed_body['issues'].pluck('id'), 1
+
+    # Only the first request starts earlier. The token goes on from there.
+    get '/gtt_sync/changes', headers: headers, params: { since: response.parsed_body['next_since'] }
+    assert_equal [], response.parsed_body['issues']
+  end
+
+  test 'a first sync from a clock that runs ahead does not skip later changes' do
+    headers = { 'X-Redmine-API-Key' => User.find(2).api_key }
+    Issue.update_all(updated_on: 1.day.ago)
     get '/gtt_sync/changes', headers: headers, params: {
       since: 10.minutes.from_now.utc.iso8601
     }

@@ -18,12 +18,13 @@ module RedmineGttSync
   #
   # Redmine's own global check is not enough: it asks only whether one of the
   # user's roles, the built-in Non member role included, carries the permission,
-  # and never looks at modules. It still runs first, because it applies an OAuth
-  # token's scopes on every supported host, and because it spares users without
-  # the permission the project query.
+  # and never looks at modules. It also misses the roles that a member gets in
+  # other public projects through the "Non member users" group.
+  #
+  # An OAuth token's scopes are not checked here; the API controller does that
+  # for every request (require_token_scopes).
   def self.usable_by?(user)
-    user.allowed_to?(:use_gtt_sync, nil, global: true) &&
-      Project.allowed_to(user, :use_gtt_sync).exists?
+    Project.allowed_to(user, :use_gtt_sync).exists?
   end
 
   # Who gets the Connect page and its menu entry: everyone who can use the

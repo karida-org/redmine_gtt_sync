@@ -21,6 +21,7 @@ class GttSyncController < ApplicationController
                      known_ids].freeze
   before_action :require_scalar_params
   before_action :require_accepted_credentials, except: [:capabilities]
+  before_action :require_token_scopes, except: [:capabilities]
 
   # Hard cap on ids per batch request, so one call can't turn into an
   # unbounded response; a client with a larger scope chunks its requests.
@@ -379,10 +380,33 @@ class GttSyncController < ApplicationController
   # issues are gone" and applies to its local copy. Say 401 instead.
   def require_accepted_credentials
     return if User.current.logged?
-    return unless api_key_from_request.present? || request.authorization.present?
 
+    # An empty key counts: the client meant to identify itself.
+    key = params[:key] || request.headers['X-Redmine-API-Key']
+    deny_credentials('The credentials were not accepted.') if key || request.authorization.present?
+  end
+
+  def deny_credentials(message)
     response.headers['WWW-Authenticate'] = 'Basic realm="Redmine API"'
-    render json: { error: 'The credentials were not accepted.' }, status: :unauthorized
+    render json: { error: message }, status: :unauthorized
+    false
+  end
+
+  # Actions that touch no issue data, and so need no view_issues scope.
+  LOCATION_ACTIONS = %w[publish_location user_locations].freeze
+
+  # The scopes every request of this contract needs from an OAuth token. Checked
+  # before anything is looked up, because a missing scope otherwise has a
+  # different face on every route and Redmine version: a 403, a 404 ("deleted"
+  # to a client) or an empty list.
+  def require_token_scopes
+    needed = LOCATION_ACTIONS.include?(action_name) ? [:use_gtt_sync] : %i[use_gtt_sync view_issues]
+    return if token_carries?(*needed)
+
+    missing = needed.reject { |scope| token_carries?(scope) }
+    render json: {
+      error: "The access token does not carry the scope #{missing.join(' ')}."
+    }, status: :forbidden
   end
 
   # Whether this request's credential reaches every one of +scopes+. Only an
@@ -430,28 +454,21 @@ class GttSyncController < ApplicationController
     Project.allowed_to(User.current, :use_gtt_sync).ids
   end
 
-  # The cross-project branches (no project_id / no query) scope by
-  # gtt_sync_project_ids, which goes through Project.allowed_to_condition.
-  # Whether that applies an OAuth token's scopes depends on the host: Redmine
-  # does since 6.1.6 and 7.0.3. So the token is checked first, here.
-  # Without it an older host serves what the token excludes, and a newer one can
-  # answer "you have nothing" (and an empty known_ids) for what is only a
-  # missing scope.
+  # The gate of the cross-project branches (no project_id / no query). They
+  # scope their data by gtt_sync_project_ids; this decides whether an empty
+  # result is an answer or an error. A client removes its local issues on an
+  # empty known_ids, so "nothing here" is only said to someone we know.
   def integration_allowed_globally?
-    return deny_integration unless token_carries?(:use_gtt_sync, :view_issues)
+    if gtt_sync_project_ids.empty?
+      # No integration projects at all: for a user, the empty payload IS the
+      # answer. A request without credentials more likely lost them on the way.
+      return true if User.current.logged?
 
-    # No integration projects at all: the empty payload IS the answer, and has
-    # been since these endpoints existed. Refusing here would turn a
-    # legitimate "you have nothing" into an error.
-    return true if gtt_sync_project_ids.empty?
-
-    user = User.current
-    if user.allowed_to?(:use_gtt_sync, nil, global: true) &&
-       user.allowed_to?(:view_issues, nil, global: true)
-      return true
+      return deny_credentials('Sign in to use the GTT Sync integration.')
     end
+    return true if Project.allowed_to(User.current, :view_issues).exists?
 
-    # The user may use the integration, but no role of theirs may read issues.
+    # The user may use the integration, but may not read issues anywhere.
     deny_integration
   end
 

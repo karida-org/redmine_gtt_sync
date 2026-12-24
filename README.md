@@ -123,9 +123,11 @@ A few details matter for client authors:
   expected, a malformed date or token) is a 400 with an `error` message. A
   write that Redmine refuses is a 422 with a list of `errors`. A key, token or
   password the server does not accept is a 401, also on instances that anonymous
-  users may read, and an OAuth token that misses a needed scope is a 403. An
-  empty list therefore always means that there is nothing to show; a client may
-  act on it.
+  users may read. So is a request without credentials to a route across projects,
+  unless the integration is open to anonymous users. An OAuth token without
+  `use_gtt_sync`, or without `view_issues` where issue data is involved, is a
+  403. An empty `known_ids` is therefore only sent to a user who has nothing
+  there; a client may act on it.
 - **Nothing leaks**: ids the user may not see are omitted (batch) or answered
   with 404 (single), so existence is never revealed.
 - **The editing contract is advertised, and enforced**: `editable` flags and
@@ -136,8 +138,9 @@ A few details matter for client authors:
 - **The change feed is at-least-once**: pass the `next_since` token from each
   response into the next request, apply entries idempotently by issue id, and
   follow `more` until it is false. Start from the `next_since` of the bundle you
-  loaded. A plain ISO 8601 time also works for the first request, but a device
-  clock that runs ahead can skip changes made just after the bundle. Very recent
+  loaded. A plain ISO 8601 time also works for the first request; the feed then
+  starts one hour before it, because a device clock can be wrong and a change can
+  have been on its way while the bundle was read. Very recent
   changes appear after a short settle delay (about ten seconds). A database
   transaction that is still writing holds back what is newer than its start, for
   up to 15 minutes, so its changes do not fall behind the cursor.
