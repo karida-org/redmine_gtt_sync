@@ -1,11 +1,11 @@
 name: Test
 
-# Runs on PRs to main only (not also on the post-merge push) to conserve Actions
-# minutes on this private repo while the monthly quota is tight. The full
-# Redmine 6.1 + 7.0 matrix is kept (7.0 is the forward target). Re-add
-# `push: branches: [main]` (or make the repo public, where Actions is free) once
-# the budget allows. workflow_dispatch lets the check be run on demand.
+# Runs on PRs to main, and again on main itself, so that the merged result is
+# tested too. workflow_dispatch runs it on demand, for example for a branch
+# whose PR has another base.
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -40,7 +40,7 @@ jobs:
       matrix:
         include:
           - { redmine_version: 6.1-stable, ruby_version: "3.4", db_version: 18-3.6 }
-          - { redmine_version: 7.0-stable, ruby_version: "4.0", db_version: 18-3.6, rgeo: "3.1.0", rgeo_ar: "8.1.0", postgis_adapter: "11.1.0" }
+          - { redmine_version: 7.0-stable, ruby_version: "4.0", db_version: 18-3.6, rgeo: "3.1.0", rgeo_ar: "8.1.0", postgis_adapter: "11.1.1" }
 
     services:
       postgres:
@@ -174,7 +174,7 @@ jobs:
         # zizmor: ignore[adhoc-packages] RuboCop is a CI-only lint tool pinned
         # to an exact version; a dedicated Gemfile.lock for a single gem adds no
         # meaningful supply-chain guarantee over the pin.
-        run: gem install rubocop -v 1.81.1 --no-document
+        run: gem install rubocop -v 1.93.0 --no-document
 
       - name: Run RuboCop
         run: rubocop --no-server
