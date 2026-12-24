@@ -93,6 +93,11 @@ API-key authentication also works on every endpoint; OAuth is the recommended
 path because users sign in with their own account and tokens carry
 least-privilege scopes.
 
+Run the server in a time zone without daylight saving time (UTC is the usual
+choice for containers). Redmine stores timestamps in the server's local time, so
+where clocks go back in autumn one hour repeats, and the change feed can miss
+issues that change during the second pass.
+
 ## Endpoints
 
 All endpoints return JSON and respect the access rules above. The `.json` suffix
@@ -102,7 +107,7 @@ is optional; any other suffix is a 404.
 | --- | --- |
 | `GET /gtt_sync/capabilities` | Public feature-detection probe: plugin/Redmine versions, per-endpoint flags, text formatting, OAuth parameters. The `oauth.clients` map carries one entry per advertised application kind (`desktop`, `mobile`), each with its `client_id`, `redirect_uris`, and granted `scopes`; the top-level `client_id`/`scopes` mirror the desktop entry for released QTask versions. |
 | `GET /gtt_sync/projects/:id/bundle` | One optimized payload for a project: issues split by geometry type, geometry-less ("unplaced") issues, and the project boundary. Optional `query_id` applies a saved query's filters. |
-| `GET /gtt_sync/bundle?query_id=N` | The same payload across all projects the user may integrate with; `query_id` is optional here too. |
+| `GET /gtt_sync/bundle?query_id=N` | The same payload across all projects the user may integrate with; `query_id` is optional here too. Both bundles carry `next_since`, the token for the first change-feed request. |
 | `GET /gtt_sync/issues/:id` | A single issue as a JSON-LD document: geometry (GeoJSON + EWKT), journals, relations, attachments, custom fields, and the per-user editing contract. |
 | `GET /gtt_sync/issues?ids=1,2,3` | Batch form of the issue document (up to 100 ids per request), used for offline packaging. |
 | `GET /gtt_sync/projects/:id/schema` | Per-project editing schema: trackers, statuses, custom fields, writable field names, and reference options for the current user. |
@@ -116,7 +121,11 @@ A few details matter for client authors:
 
 - **Errors**: a request the server cannot read (a list where one value is
   expected, a malformed date or token) is a 400 with an `error` message. A
-  write that Redmine refuses is a 422 with a list of `errors`.
+  write that Redmine refuses is a 422 with a list of `errors`. A key, token or
+  password the server does not accept is a 401, also on instances that anonymous
+  users may read, and an OAuth token that misses a needed scope is a 403. An
+  empty list therefore always means that there is nothing to show; a client may
+  act on it.
 - **Nothing leaks**: ids the user may not see are omitted (batch) or answered
   with 404 (single), so existence is never revealed.
 - **The editing contract is advertised, and enforced**: `editable` flags and
@@ -124,14 +133,23 @@ A few details matter for client authors:
   disable the rest of its UI. The server still enforces everything on write;
   the flags only prevent a client from offering edits Redmine would reject or
   silently drop.
-- **The change feed is at-least-once, and never loses a change**: pass the
-  `next_since` token from each response into the next request, apply entries
-  idempotently by issue id, and follow `more` until it is false. The first
-  request may pass a plain ISO 8601 time. Very recent changes appear after a
-  short settle delay (about ten seconds), so a slow write can never fall
-  behind the cursor. Deletions are not events in the feed - an issue can also
-  simply leave your visibility - so periodically request `known_ids=1` and
-  drop local issues missing from the returned set.
+- **The change feed is at-least-once**: pass the `next_since` token from each
+  response into the next request, apply entries idempotently by issue id, and
+  follow `more` until it is false. Start from the `next_since` of the bundle you
+  loaded. A plain ISO 8601 time also works for the first request, but a device
+  clock that runs ahead can skip changes made just after the bundle. Very recent
+  changes appear after a short settle delay (about ten seconds). A database
+  transaction that is still writing holds back what is newer than its start, for
+  up to 15 minutes, so its changes do not fall behind the cursor.
+- **Reconcile with `known_ids=1`**: it returns every issue id in scope. Drop
+  local issues missing from it: they were deleted or left your visibility. Fetch
+  ids you do not hold (`GET /gtt_sync/issues?ids=`): an old issue can become
+  visible, through a new membership for example, without being changed, and then
+  it is never an entry in the feed.
+- **What the feed cannot see**: it follows an issue's `updated_on`, so a change
+  that Redmine makes without touching the issue is not an entry. Renaming a
+  user, version, category or custom field is one example. Load a fresh bundle
+  from time to time to pick these up.
 
 Planned (tracked in issues): a read-only OGC API - Features endpoint (#11),
 and - each gated on real-world demand or evidence - a server-side project
