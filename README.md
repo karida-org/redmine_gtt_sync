@@ -150,6 +150,10 @@ A few details matter for client authors:
   disable the rest of its UI. The server still enforces everything on write;
   the flags only prevent a client from offering edits Redmine would reject or
   silently drop.
+- **Trackers for a new issue**: `trackers` in the project schema lists every
+  tracker of the project. Offer `creatable_trackers` for a new issue: a role can
+  allow new issues for some trackers only, and Redmine either refuses any other
+  one or, up to 7.0.4, replaces it without an error. An empty list means that this user cannot create issues there.
 - **The change feed is at-least-once**: pass the `next_since` token from each
   response into the next request, apply entries idempotently by issue id, and
   follow `more` until it is false. Start from the `next_since` of the bundle you
