@@ -145,6 +145,26 @@ class GttSyncDataSafetyTest < Redmine::IntegrationTest
     assert_nil User.find(2).geom_updated_on
   end
 
+  test 'a token in the address that is not accepted is a 401' do
+    Role.anonymous.add_permission!(:use_gtt_sync)
+    %w[key access_token bearer_token].each do |name|
+      get "#{FEED}&#{name}=nope"
+      assert_response :unauthorized, name
+    end
+  end
+
+  test 'view_issues in some other project does not make an empty answer' do
+    # User 2 has the integration in project 1 without view_issues there, and
+    # may read issues in public projects that do not have the integration.
+    Member.where(user_id: 2).where.not(project_id: 1).destroy_all
+    Role.find(1).remove_permission!(:view_issues)
+    assert Role.non_member.has_permission?(:view_issues)
+    Project.where.not(id: 1).each { |project| project.disable_module!(:gtt_sync) }
+
+    get FEED, headers: { 'X-Redmine-API-Key' => User.find(2).api_key }
+    assert_response :forbidden
+  end
+
   test 'a role from the Non member group counts for members of other projects' do
     # User 2's own role allows nothing; public project 1 opens the integration
     # to everyone who is not a member of it.
@@ -203,10 +223,10 @@ class GttSyncDataSafetyTest < Redmine::IntegrationTest
     headers = { 'X-Redmine-API-Key' => User.find(2).api_key }
     # Changed after the bundle was read; the device clock is 5 minutes fast.
     Issue.find(1).update_column(:updated_on, 20.seconds.ago)
-    get '/gtt_sync/changes', headers: headers, params: {
-      since: 5.minutes.from_now.utc.iso8601
-    }
-    assert_includes response.parsed_body['issues'].pluck('id'), 1
+    [5.minutes, 3.hours].each do |ahead|
+      get '/gtt_sync/changes', headers: headers, params: { since: ahead.from_now.utc.iso8601 }
+      assert_includes response.parsed_body['issues'].pluck('id'), 1, ahead.inspect
+    end
 
     # Stamped before the bundle, but committed after it; the clock is right.
     Issue.find(1).update_column(:updated_on, 10.minutes.ago)
@@ -216,6 +236,14 @@ class GttSyncDataSafetyTest < Redmine::IntegrationTest
     # Only the first request starts earlier. The token goes on from there.
     get '/gtt_sync/changes', headers: headers, params: { since: response.parsed_body['next_since'] }
     assert_equal [], response.parsed_body['issues']
+  end
+
+  test 'a token past the horizon moves back to it' do
+    headers = { 'X-Redmine-API-Key' => User.find(2).api_key }
+    get '/gtt_sync/changes', headers: headers, params: {
+      since: "#{1.day.from_now.utc.iso8601(6)}/5"
+    }
+    assert_operator Time.iso8601(response.parsed_body['next_since'].split('/').first), :<, Time.current
   end
 
   test 'a first sync from a clock that runs ahead does not skip later changes' do

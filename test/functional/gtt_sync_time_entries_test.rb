@@ -237,8 +237,7 @@ class GttSyncTimeEntriesTest < ActionController::TestCase
                       spent_on: Date.new(2026, 8, 10), activity_id: activity_id)
 
     get :time_entries, params: {}
-    assert_response :success
-    assert_equal 0, JSON.parse(response.body)['total_count']
+    assert_response :forbidden
   end
 
   # --- schema, document, capabilities ---

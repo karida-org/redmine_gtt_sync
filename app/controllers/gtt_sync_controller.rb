@@ -381,9 +381,10 @@ class GttSyncController < ApplicationController
   def require_accepted_credentials
     return if User.current.logged?
 
-    # An empty key counts: the client meant to identify itself.
-    key = params[:key] || request.headers['X-Redmine-API-Key']
-    deny_credentials('The credentials were not accepted.') if key || request.authorization.present?
+    # An empty one counts: the client meant to identify itself.
+    sent = params.values_at(:key, :access_token, :bearer_token) <<
+           request.headers['X-Redmine-API-Key'] << request.authorization.presence
+    deny_credentials('The credentials were not accepted.') if sent.any?
   end
 
   def deny_credentials(message)
@@ -466,9 +467,11 @@ class GttSyncController < ApplicationController
 
       return deny_credentials('Sign in to use the GTT Sync integration.')
     end
-    return true if Project.allowed_to(User.current, :view_issues).exists?
+    return true if Project.allowed_to(User.current, :view_issues)
+                          .exists?(id: gtt_sync_project_ids)
 
-    # The user may use the integration, but may not read issues anywhere.
+    # The user may use the integration, but may not read issues in any project
+    # that has it.
     deny_integration
   end
 

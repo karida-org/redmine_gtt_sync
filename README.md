@@ -126,8 +126,10 @@ A few details matter for client authors:
   users may read. So is a request without credentials to a route across projects,
   unless the integration is open to anonymous users. An OAuth token without
   `use_gtt_sync`, or without `view_issues` where issue data is involved, is a
-  403. An empty `known_ids` is therefore only sent to a user who has nothing
-  there; a client may act on it.
+  403, and so is a user who may not read issues in any project that has the
+  integration. An empty `known_ids` is therefore only sent to a user who has
+  nothing there; a client may act on it. A token also needs `view_project`; on
+  most Redmine versions a project is a 404 without it.
 - **Nothing leaks**: ids the user may not see are omitted (batch) or answered
   with 404 (single), so existence is never revealed.
 - **The editing contract is advertised, and enforced**: `editable` flags and
@@ -145,7 +147,12 @@ A few details matter for client authors:
   transaction that is still writing holds back what is newer than its start, for
   up to 15 minutes, so its changes do not fall behind the cursor.
 - **Reconcile with `known_ids=1`**: it returns every issue id in scope. Drop
-  local issues missing from it: they were deleted or left your visibility. Fetch
+  local issues missing from it: they were deleted or left your visibility. Issues
+  of a closed project leave it too, because Redmine takes `use_gtt_sync` away
+  there. If the integration is open to anonymous users, a request that loses its
+  credentials on the way gets the shorter list of an anonymous user, so make
+  sure that your proxy passes them on. The feed of one project leaves out its
+  subprojects, although a bundle with a saved query may contain them. Fetch
   ids you do not hold (`GET /gtt_sync/issues?ids=`): an old issue can become
   visible, through a new membership for example, without being changed, and then
   it is never an entry in the feed.

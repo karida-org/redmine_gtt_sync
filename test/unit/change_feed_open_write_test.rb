@@ -66,10 +66,12 @@ class RedmineGttSyncChangeFeedOpenWriteTest < ActiveSupport::TestCase
   end
 
   def test_a_refused_look_at_the_sessions_keeps_the_feed_running
-    Issue.connection.stubs(:select_value).raises(ActiveRecord::StatementInvalid, 'permission denied')
     Issue.find(1).update_column(:updated_on, 1.hour.ago)
 
-    assert_equal [1], feed_ids
+    # A real SQL error, which would end the transaction around this test.
+    stub_const(RedmineGttSync::ChangeFeed, :OPEN_WRITE_LIMIT_SECONDS, 'x') do
+      assert_equal [1], feed_ids
+    end
   end
 
   def test_an_open_transaction_that_only_reads_does_not_hold_the_feed_back
