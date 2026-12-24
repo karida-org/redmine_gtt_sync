@@ -508,6 +508,7 @@ class GttSyncController < ApplicationController
         { relations_to: { issue_from: :status } }
       ]
     ).call
+    Journal.preload_journals_details_custom_fields(issues.flat_map(&:journals))
     # Issue#relations runs its own query and ignores preloaded associations;
     # this is Redmine's way to fill it for many issues at once.
     Issue.load_visible_relations(issues, User.current)

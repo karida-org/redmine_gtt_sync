@@ -24,7 +24,8 @@ class GttSyncQueryCountTest < Redmine::IntegrationTest
                             subject: "Count #{n}", status_id: 1,
                             priority: IssuePriority.first)
       IssueRelation.create!(issue_from: issue, issue_to: target, relation_type: 'relates')
-      Journal.create!(journalized: issue, user_id: 2, notes: 'A note')
+      journal = Journal.create!(journalized: issue, user_id: 2, notes: 'A note')
+      journal.details.create!(property: 'cf', prop_key: '2', old_value: 'a', value: 'b')
       TimeEntry.create!(project_id: 1, issue: issue, user_id: 2, author_id: 2, hours: 1,
                         spent_on: Date.new(2026, 1, 1),
                         activity: TimeEntryActivity.active.first)
@@ -34,14 +35,14 @@ class GttSyncQueryCountTest < Redmine::IntegrationTest
   end
 
   # Repeated queries answered from Rails' query cache count too, since each one
-  # still costs time. Time entries leave them out: Redmine itself looks up the
-  # custom fields once per entry, and that list is capped at 200.
-  def queries_for(path, cached: true)
+  # still costs time. The list of custom fields is left out: Redmine itself looks
+  # it up once per time entry, and that list is capped at 200.
+  IGNORED = ['SCHEMA', 'CustomField Load'].freeze
+
+  def queries_for(path, ignored: ['SCHEMA'])
     get path, headers: @headers # the first request also fills Redmine's caches
     count = 0
-    counter = lambda do |*, payload|
-      count += 1 unless payload[:name] == 'SCHEMA' || (payload[:cached] && !cached)
-    end
+    counter = ->(*, payload) { count += 1 unless ignored.include?(payload[:name]) }
     ActiveSupport::Notifications.subscribed(counter, 'sql.active_record') do
       get path, headers: @headers
     end
@@ -56,14 +57,19 @@ class GttSyncQueryCountTest < Redmine::IntegrationTest
     'time entries' => ->(_) { '/gtt_sync/time_entries' }
   }.each do |name, path|
     test "#{name}: queries do not grow with the number of issues" do
-      cached = name != 'time entries'
-      few = queries_for(path.call(add_issues(3)), cached: cached)
-      many = queries_for(path.call(add_issues(9)), cached: cached)
+      ignored = name == 'time entries' ? IGNORED : ['SCHEMA']
+      few = queries_for(path.call(add_issues(3)), ignored: ignored)
+      many = queries_for(path.call(add_issues(9)), ignored: ignored)
       assert_operator many, :<=, few, name
     end
   end
 
-  test 'issue batch: relations are loaded together' do
+  # Redmine works out the editing rules of each issue on its own, so the total
+  # does grow; the parts of the document must not add to it.
+  LOADED_TOGETHER = %w[issue_relations journals journal_details changesets
+                       attachments custom_fields].freeze
+
+  test 'issue batch: the parts of the documents are loaded together' do
     counts = [3, 9].map do |size|
       ids = add_issues(size)
       statements = []
@@ -73,7 +79,7 @@ class GttSyncQueryCountTest < Redmine::IntegrationTest
       end
       documents = response.parsed_body['issues']
       assert(documents.all? { |doc| doc['relations'].sole['issue']['id'] == 1 })
-      statements.count { |sql| sql.match?(/FROM "issue_relations"/) }
+      LOADED_TOGETHER.index_with { |table| statements.count { |sql| sql.include?(%(FROM "#{table}")) } }
     end
     assert_equal counts.first, counts.last
   end
